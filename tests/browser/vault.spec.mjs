@@ -36,6 +36,63 @@ test('immediate lock retains a set edit and finishing survives reopening', async
   await expect(page.getByLabel(/Peso serie/)).toHaveCount(1);
 });
 
+test('exercise cards collapse independently and highlight when all sets are complete', async ({ page }) => {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey('fixture-password', salt);
+  const record = await encryptRecord(key, salt, {
+    trainingText: '[04/10/26, 12:00] Ana: Sentadilla\n2 x 8 x 60\nRemo\n2 x 10 x 40',
+  }, 1);
+  await page.goto('/');
+  await page.evaluate(([name, value]) => localStorage.setItem(name, value), [storageKey, JSON.stringify(record)]);
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await page.getByRole('button', { name: 'Repetir hoy' }).click();
+
+  const toggle = page.getByRole('heading', { name: /Sentadilla/ }).getByRole('button');
+  const weight = page.getByLabel('Peso serie 1 de Sentadilla');
+  const completion = page.getByRole('button', { name: 'Marcar serie 1 de Sentadilla' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText('0/4 series completadas (0%)', { exact: true })).toBeVisible();
+  await weight.fill('72.5');
+  await completion.click();
+  await expect(page.getByText('1/4 series completadas (25%)', { exact: true })).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toContainText('1/2 series');
+  await expect(weight).toBeHidden();
+  await expect(page.getByLabel('Peso serie 1 de Remo')).toBeVisible();
+
+  await toggle.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(weight).toBeVisible();
+  await expect(weight).toHaveValue('72.5');
+  await expect(completion).toHaveAttribute('aria-pressed', 'true');
+
+  const card = page.locator('article').filter({ has: toggle });
+  const header = card.locator(':scope > div').first();
+  const details = card.locator(':scope > div').nth(1);
+  const markedRow = weight.locator('..');
+  const completedColor = 'rgba(16, 185, 129, 0.06)';
+  const transparent = 'rgba(0, 0, 0, 0)';
+  await expect(markedRow).toHaveCSS('background-color', completedColor);
+  await expect(header).toHaveCSS('background-color', transparent);
+
+  const lastSet = page.getByRole('button', { name: 'Marcar serie 2 de Sentadilla' });
+  await lastSet.click();
+  await expect(header).toHaveCSS('background-color', completedColor);
+  await expect(details).toHaveCSS('background-color', completedColor);
+  await expect(markedRow).toHaveCSS('background-color', transparent);
+  await toggle.click();
+  await expect(details).toBeHidden();
+  await expect(header).toHaveCSS('background-color', completedColor);
+
+  await toggle.click();
+  await lastSet.click();
+  await expect(header).toHaveCSS('background-color', transparent);
+  await expect(details).toHaveCSS('background-color', transparent);
+  await expect(markedRow).toHaveCSS('background-color', completedColor);
+});
+
 test('restore verifies the backup on the existing password screen before committing', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type=password]').fill('original-password');

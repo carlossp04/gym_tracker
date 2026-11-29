@@ -1,6 +1,6 @@
 import { inputToDisplayDate } from '../../lib/trainingDates.js';
 import { Check, ChevronDown, CircleStop, Dumbbell, Pause, Pencil, Play, Plus, Save, Settings2, SkipForward, Timer, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import useDismissibleDetails from '../../lib/useDismissibleDetails';
 import ConfirmationDialog from '../../components/ConfirmationDialog';
 import { canCompleteSet, isValidSetReps, moreWeightReminderKey } from '../../lib/workoutFlow';
@@ -113,7 +113,7 @@ export default function ActiveWorkoutPanel({ workout, moreWeightReminders, restS
 
       <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-4 z-20 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-2xl border border-slate-700 bg-slate-900/95 px-3 py-2 shadow-2xl backdrop-blur">
         <div className="min-w-0">
-          <p className="text-sm text-slate-300"><strong className="text-emerald-300">{completedSets}/{allSets.length}</strong> series completadas</p>
+          <p className="text-sm text-slate-300"><strong className="text-emerald-300">{completedSets}/{allSets.length}</strong> series completadas ({completion}%)</p>
           <div className="mt-1 h-1.5 max-w-64 overflow-hidden rounded-full bg-slate-950"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${completion}%` }} /></div>
         </div>
         <div className={showRestRow ? 'col-span-3 row-start-2 flex min-w-0 items-center gap-2 border-t border-slate-800 pt-2' : 'col-start-2 row-start-1'}>
@@ -237,10 +237,14 @@ function RestTimer({ rest, onChange }) {
 
 function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSet, onUpdateExercise, onRemove }) {
   const [draftName, setDraftName] = useState(null);
+  const [expanded, setExpanded] = useState(true);
+  const detailsId = useId();
   const dismissedReminderKeys = exercise.dismissMoreWeightReminder === true
     ? [reminderKey]
     : exercise.dismissMoreWeightReminder || [];
+  const showReminder = reminderWeight != null && !dismissedReminderKeys.includes(reminderKey);
   const completed = exercise.sets.filter((set) => set.completed).length;
+  const allSetsCompleted = completed > 0 && completed === exercise.sets.length;
   const saveName = (event) => {
     event.preventDefault();
     const name = draftName.trim();
@@ -291,51 +295,67 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
   };
 
   return (
-    <article className="bg-slate-950/70 border border-slate-800 rounded-2xl overflow-hidden">
-      <div className="border-b border-slate-800 px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-slate-400 font-black">EJERCICIO {index + 1}</p>
-          <div className="flex items-center gap-3">
-            {draftName === null ? (
-              <div className="flex min-w-0 flex-1 items-center gap-1">
-                <h3 className="min-w-0 break-words text-lg font-black text-white">{exercise.exercise}</h3>
-                <button type="button" aria-label={`Editar nombre de ${exercise.exercise}`} title="Editar nombre" onClick={() => setDraftName(exercise.exercise)} className="grid size-11 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white">
-                  <Pencil size={15} />
-                </button>
-              </div>
-            ) : (
-              <form className="grid grid-cols-[minmax(0,1fr)_2.75rem_2.75rem] min-w-0 flex-1 items-center gap-1" onSubmit={saveName} onKeyDown={(event) => {
-                if (event.key === 'Escape') setDraftName(null);
-              }}>
-                <input autoFocus type="text" aria-label="Nombre del ejercicio" value={draftName} onChange={(event) => setDraftName(event.target.value)} className={`${setInputClasses} ${neutralInputColors}`} />
-                <button type="submit" disabled={!draftName.trim()} aria-label="Guardar nombre" title="Guardar nombre" className="grid size-11 place-items-center rounded-lg bg-slate-800 text-emerald-300 disabled:opacity-40"><Check size={18} /></button>
-                <button type="button" onClick={() => setDraftName(null)} aria-label="Cancelar edición del nombre" title="Cancelar" className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800"><X size={18} /></button>
-              </form>
+    <article className={`bg-slate-950/70 border border-slate-800 rounded-2xl overflow-hidden ${allSetsCompleted ? '[&>*]:bg-emerald-500/[0.06]' : ''}`}>
+      <div className="flex items-center gap-1 px-3 py-2">
+        <h3 className="min-w-0 flex-1">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={() => setExpanded((open) => !open)}
+            className={`flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left ${allSetsCompleted ? 'hover:bg-emerald-500/10' : 'hover:bg-slate-800'}`}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-black text-slate-400">EJERCICIO {index + 1}</span>
+              <span className="block break-words text-lg font-black text-white">{exercise.exercise}</span>
+              <span className="block text-xs text-emerald-400">{completed}/{exercise.sets.length} series</span>
+            </span>
+            <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-slate-400 ${expanded ? 'rotate-180' : ''}`} />
+          </button>
+        </h3>
+        {expanded && (
+          <>
+            {draftName === null && (
+              <button type="button" aria-label={`Editar nombre de ${exercise.exercise}`} title="Editar nombre" onClick={() => setDraftName(exercise.exercise)} className="grid size-11 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white">
+                <Pencil size={15} />
+              </button>
             )}
             <button type="button" onClick={onRemove} aria-label="Omitir ejercicio" title="Omitir ejercicio" className="grid size-11 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-red-500/10 hover:text-red-300">
               <Trash2 size={17} />
             </button>
-          </div>
-          {exercise.notes && <p className="text-xs text-amber-300 mt-1">{exercise.notes}</p>}
-          {exercise.previousWeight != null && <p className="text-xs text-slate-400 mt-1">Último peso registrado: {exercise.previousWeight} kg</p>}
-          {reminderWeight != null && !dismissedReminderKeys.includes(reminderKey) && (
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs">
-              <p className="text-emerald-300">Pendiente: probar más peso que {reminderWeight} kg</p>
-              <button type="button" onClick={() => onUpdateExercise((current) => ({ ...current, dismissMoreWeightReminder: [...dismissedReminderKeys, reminderKey] }))} className="py-2 text-slate-400 underline hover:text-white">Quitar aviso</button>
-            </div>
-          )}
-          <p className="text-xs text-emerald-400 mt-1">{completed}/{exercise.sets.length} series</p>
-        </div>
+          </>
+        )}
       </div>
 
-      <div>
-        <div>
+      <div id={detailsId} hidden={!expanded} className="pb-2">
+        {draftName !== null && (
+          <form className="grid grid-cols-[minmax(0,1fr)_2.75rem_2.75rem] items-center gap-1 px-4 py-2" onSubmit={saveName} onKeyDown={(event) => {
+            if (event.key === 'Escape') setDraftName(null);
+          }}>
+            <input autoFocus type="text" aria-label="Nombre del ejercicio" value={draftName} onChange={(event) => setDraftName(event.target.value)} className={`${setInputClasses} ${neutralInputColors}`} />
+            <button type="submit" disabled={!draftName.trim()} aria-label="Guardar nombre" title="Guardar nombre" className="grid size-11 place-items-center rounded-lg bg-slate-800 text-emerald-300 disabled:opacity-40"><Check size={18} /></button>
+            <button type="button" onClick={() => setDraftName(null)} aria-label="Cancelar edición del nombre" title="Cancelar" className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800"><X size={18} /></button>
+          </form>
+        )}
+        {(exercise.notes || exercise.previousWeight != null || showReminder) && (
+          <div className="space-y-1 px-4 py-2">
+            {exercise.notes && <p className="text-xs text-amber-300">{exercise.notes}</p>}
+            {exercise.previousWeight != null && <p className="text-xs text-slate-400">Último peso registrado: {exercise.previousWeight} kg</p>}
+            {showReminder && (
+              <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                <p className="text-emerald-300">Pendiente: probar más peso que {reminderWeight} kg</p>
+                <button type="button" onClick={() => onUpdateExercise((current) => ({ ...current, dismissMoreWeightReminder: [...dismissedReminderKeys, reminderKey] }))} className="py-2 text-slate-400 underline hover:text-white">Quitar aviso</button>
+              </div>
+            )}
+          </div>
+        )}
+        <div className="space-y-1">
           <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-2 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-400"><span>Serie</span><span>Reps</span><span>Peso kg</span><span className="text-center">Hecha</span></div>
           {exercise.sets.map((set) => {
             const canComplete = canCompleteSet(set);
             const invalidReps = String(set.actualReps ?? '') !== '' && !isValidSetReps(set.actualReps);
             return (
-              <div key={set.id} className={`grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-x-2 gap-y-1 items-center px-3 py-3 border-t border-slate-800/70 ${set.completed ? 'bg-emerald-500/[0.06]' : ''}`}>
+              <div key={set.id} className={`grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-x-2 gap-y-1 items-center px-3 py-2 ${set.completed && !allSetsCompleted ? 'bg-emerald-500/[0.06]' : ''}`}>
                 <span className="text-center font-black text-white">{set.number}</span>
                 <input aria-invalid={invalidReps} aria-describedby={`set-target-${set.id}`} aria-label={`Repeticiones serie ${set.number} de ${exercise.exercise}`} inputMode="numeric" type="number" min="1" step="1" value={set.actualReps} onChange={(event) => onUpdateSet(set.id, { actualReps: event.target.value })} className={`${setInputClasses} ${neutralInputColors}`} />
                 <input aria-label={`Peso serie ${set.number} de ${exercise.exercise}`} inputMode="decimal" type="number" min="0.1" step="0.1" value={set.weight} onChange={(event) => onUpdateSet(set.id, { weight: event.target.value })} className={`${setInputClasses} ${weightInputColors}`} />
@@ -346,24 +366,24 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
             );
           })}
         </div>
+        <button type="button" onClick={addSet} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 py-3 text-sm font-bold text-slate-500 hover:bg-slate-900 hover:text-emerald-400"><Plus size={15} /> Añadir serie</button>
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-bold text-slate-300">
+            Ajustar pendientes <ChevronDown size={16} className="group-open:rotate-180" />
+          </summary>
+          <div className="grid gap-2 px-3 pb-3 sm:grid-cols-2">
+            <PendingSetsField label="Reps" buttonLabel="Aplicar repeticiones a pendientes" min="1" step="1" inputMode="numeric" defaultValue={exercise.sets.find((set) => isValidSetReps(set.actualReps))?.actualReps ?? ''} onSubmit={(event) => applyToPending(event, 'actualReps')} />
+            <PendingSetsField label="Peso kg" inputColors={weightInputColors} buttonLabel="Aplicar peso a pendientes" min="0.1" step="0.1" inputMode="decimal" defaultValue={exercise.sets.find((set) => set.weight)?.weight || ''} onSubmit={(event) => applyToPending(event, 'weight')} />
+          </div>
+        </details>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm text-slate-300">
+          <input type="checkbox" checked={Boolean(exercise.moreWeightNextTime)} onChange={(event) => {
+            const moreWeightNextTime = event.target.checked;
+            onUpdateExercise((current) => ({ ...current, moreWeightNextTime }));
+          }} className="size-4 shrink-0 accent-emerald-500" />
+          Más peso la siguiente vez
+        </label>
       </div>
-      <button type="button" onClick={addSet} className="w-full border-t border-slate-800 py-3 text-sm font-bold text-slate-500 hover:text-emerald-400 hover:bg-slate-900 flex items-center justify-center gap-2"><Plus size={15} /> Añadir serie</button>
-      <details className="group border-t border-slate-800">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-bold text-slate-300">
-          Ajustar pendientes <ChevronDown size={16} className="group-open:rotate-180" />
-        </summary>
-        <div className="grid gap-2 px-3 pb-3 sm:grid-cols-2">
-          <PendingSetsField label="Reps" buttonLabel="Aplicar repeticiones a pendientes" min="1" step="1" inputMode="numeric" defaultValue={exercise.sets.find((set) => isValidSetReps(set.actualReps))?.actualReps ?? ''} onSubmit={(event) => applyToPending(event, 'actualReps')} />
-          <PendingSetsField label="Peso kg" inputColors={weightInputColors} buttonLabel="Aplicar peso a pendientes" min="0.1" step="0.1" inputMode="decimal" defaultValue={exercise.sets.find((set) => set.weight)?.weight || ''} onSubmit={(event) => applyToPending(event, 'weight')} />
-        </div>
-      </details>
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 border-t border-slate-800 px-3 py-2 text-sm text-slate-300">
-        <input type="checkbox" checked={Boolean(exercise.moreWeightNextTime)} onChange={(event) => {
-          const moreWeightNextTime = event.target.checked;
-          onUpdateExercise((current) => ({ ...current, moreWeightNextTime }));
-        }} className="size-4 shrink-0 accent-emerald-500" />
-        Más peso la siguiente vez
-      </label>
     </article>
   );
 }
