@@ -1,4 +1,4 @@
-import { parseTrainingDate, parseDateInput, formatDateInput } from '../../lib/trainingDates.js';
+import { parseTrainingDate, parseDateInput, formatDateInput, formatDisplayDate, isValidTrainingDate } from '../../lib/trainingDates.js';
 import { Fragment, useMemo, useState } from 'react';
 import { CalendarDays, ChevronDown, FilterX, ListX, Pencil, Search, SquarePen, Trash2, X } from 'lucide-react';
 import { normalizeSearchText } from '../../lib/textSearch';
@@ -62,11 +62,13 @@ export default function TrainingRecordsTab({
   const filteredEntryIds = useMemo(() => new Set(filteredEntries.map((entry) => entry.id)), [filteredEntries]);
   const selectedEntryIdSet = useMemo(() => new Set(selectedEntryIds), [selectedEntryIds]);
   const selectedEntries = useMemo(
-    () => (canEdit ? filteredEntries.filter((entry) => selectedEntryIdSet.has(entry.id)) : []),
-    [canEdit, filteredEntries, selectedEntryIdSet],
+    () => (canEdit ? trainingEntries.filter((entry) => selectedEntryIdSet.has(entry.id)) : []),
+    [canEdit, trainingEntries, selectedEntryIdSet],
   );
+  const visibleSelectedCount = selectedEntries.filter((entry) => filteredEntryIds.has(entry.id)).length;
+  const hiddenSelectedCount = selectedEntries.length - visibleSelectedCount;
   const hasActiveFilters = Object.values(filters).some((value) => value && value !== ALL_OPTIONS);
-  const allVisibleSelected = filteredEntries.length > 0 && selectedEntries.length === filteredEntries.length;
+  const allVisibleSelected = filteredEntries.length > 0 && visibleSelectedCount === filteredEntries.length;
 
   const updateFilter = (key, value) => {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -92,16 +94,21 @@ export default function TrainingRecordsTab({
     );
   };
 
-  const toggleAllVisible = () => {
+  const setEntriesSelected = (entries, checked) => {
     if (!canEdit) return;
 
     setSelectedEntryIds((current) => {
-      if (allVisibleSelected) return current.filter((id) => !filteredEntryIds.has(id));
-
       const nextSelection = new Set(current);
-      filteredEntries.forEach((entry) => nextSelection.add(entry.id));
+      entries.forEach(({ id }) => {
+        if (checked) nextSelection.add(id);
+        else nextSelection.delete(id);
+      });
       return [...nextSelection];
     });
+  };
+
+  const toggleAllVisible = () => {
+    setEntriesSelected(filteredEntries, !allVisibleSelected);
   };
 
   const clearSelection = () => {
@@ -135,6 +142,7 @@ export default function TrainingRecordsTab({
                 <>
                   <span className="text-xs font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-3 py-1">
                     {selectedEntries.length} seleccionados
+                    {hiddenSelectedCount > 0 && ` · ${hiddenSelectedCount} fuera de los filtros`}
                   </span>
                   <button
                     onClick={openBulkEdit}
@@ -279,6 +287,7 @@ export default function TrainingRecordsTab({
                   onDeleteWorkoutExercise={onDeleteWorkoutExercise}
                   selectedEntryIdSet={selectedEntryIdSet}
                   onToggleEntrySelection={toggleEntrySelection}
+                  onSetEntriesSelected={setEntriesSelected}
                 />
               ))}
               {groupedEntries.length === 0 && (
@@ -293,9 +302,12 @@ export default function TrainingRecordsTab({
           <div className="md:hidden divide-y divide-slate-800">
             {groupedEntries.map((group) => (
               <section key={group.key} className="p-4 space-y-3">
-                <div>
-                  <h3 className="font-bold text-emerald-300">{group.dayLabel}</h3>
-                  <p className="text-sm text-slate-400">{group.date} · {group.user} · {group.entries.reduce((sum, entry) => sum + entry.sets, 0)} series</p>
+                <div className="flex items-center gap-3">
+                  {canEdit && <WorkoutCheckbox group={group} entries={fullWorkoutEntries.get(group.key)} selectedIds={selectedEntryIdSet} onChange={setEntriesSelected} />}
+                  <div className="min-w-0">
+                    <h3 className="break-words font-bold text-emerald-300">{group.dayLabel}</h3>
+                    <p className="text-sm text-slate-400">{group.date} · {group.user} · {group.entries.reduce((sum, entry) => sum + entry.sets, 0)} series</p>
+                  </div>
                 </div>
                 <WorkoutActions entries={fullWorkoutEntries.get(group.key)} isSaving={isSaving} onRepeat={onRepeatWorkout} onSaveAsRoutine={onSaveAsRoutine} />
                 {[...groupEntriesByExercise(group.entries)].map(([exercise, entries]) => {
@@ -348,6 +360,7 @@ function WorkoutGroup({
   onDeleteWorkoutExercise,
   selectedEntryIdSet,
   onToggleEntrySelection,
+  onSetEntriesSelected,
   onRepeatWorkout, onSaveAsRoutine, isSaving,
 }) {
   const stripeClass = groupIndex % 2 === 0 ? 'border-l-4 border-l-emerald-500/80' : 'border-l-4 border-l-cyan-500/80';
@@ -369,6 +382,7 @@ function WorkoutGroup({
         <td colSpan={canEdit ? 9 : 7} className="px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 font-bold">
+              {canEdit && <WorkoutCheckbox group={group} entries={workoutEntries} selectedIds={selectedEntryIdSet} onChange={onSetEntriesSelected} />}
               <span>{group.date}</span>
               <span className="text-slate-500">·</span>
               <span>{group.user}</span>
@@ -458,6 +472,23 @@ function WorkoutGroup({
         );
       })}
     </>
+  );
+}
+
+function WorkoutCheckbox({ group, entries, selectedIds, onChange }) {
+  const selectedCount = entries.filter(({ id }) => selectedIds.has(id)).length;
+  const checked = selectedCount === entries.length;
+  const date = isValidTrainingDate(group.date) ? formatDisplayDate(parseTrainingDate(group.date)) : group.date;
+
+  return (
+    <input
+      type="checkbox"
+      checked={checked}
+      ref={(input) => { if (input) input.indeterminate = selectedCount > 0 && !checked; }}
+      onChange={(event) => onChange(entries, event.target.checked)}
+      aria-label={`Seleccionar entrenamiento ${group.dayLabel} del ${date} (${group.user})`}
+      className="size-5 shrink-0 cursor-pointer accent-emerald-500"
+    />
   );
 }
 

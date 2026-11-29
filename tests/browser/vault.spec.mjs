@@ -93,6 +93,36 @@ test('exercise cards collapse independently and highlight when all sets are comp
   await expect(markedRow).toHaveCSS('background-color', completedColor);
 });
 
+test('a workout checkbox selects the whole dated session on desktop and mobile', async ({ page }) => {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey('fixture-password', salt);
+  const record = await encryptRecord(key, salt, {
+    trainingText: '[04/10/26, 12:00] Ana: ### Fuerza ###\nSentadilla\n2 x 8 x 60\nRemo\n2 x 10 x 40\n[03/10/26, 12:00] Ana: ### Fuerza ###\nSentadilla\n2 x 8 x 55',
+  }, 1);
+  await page.goto('/');
+  await page.evaluate(([name, value]) => localStorage.setItem(name, value), [storageKey, JSON.stringify(record)]);
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await page.getByRole('button', { name: 'Historial' }).click();
+
+  const current = page.getByRole('checkbox', { name: 'Seleccionar entrenamiento Fuerza del 04/10/2026 (Ana)' });
+  const other = page.getByRole('checkbox', { name: 'Seleccionar entrenamiento Fuerza del 03/10/2026 (Ana)' });
+  await page.getByRole('checkbox', { name: 'Seleccionar Remo', exact: true }).check();
+  await expect(current).toHaveJSProperty('indeterminate', true);
+  const search = page.getByRole('searchbox', { name: 'Buscar registros' });
+  await search.fill('Sentadilla');
+  await current.check();
+  await expect(other).not.toBeChecked();
+  await expect(page.getByText('2 seleccionados · 1 fuera de los filtros')).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 840 });
+  await expect(current).toBeChecked();
+  await current.uncheck();
+  await search.clear();
+  await expect(page.getByRole('checkbox', { name: 'Seleccionar Remo', exact: true })).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Editar selección' })).toBeHidden();
+});
+
 test('restore verifies the backup on the existing password screen before committing', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type=password]').fill('original-password');
