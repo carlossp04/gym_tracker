@@ -327,7 +327,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
         )}
       </div>
 
-      <div id={detailsId} hidden={!expanded} className="pb-2">
+      <div id={detailsId} hidden={!expanded} className="border-t border-slate-800">
         {draftName !== null && (
           <form className="grid grid-cols-[minmax(0,1fr)_2.75rem_2.75rem] items-center gap-1 px-4 py-2" onSubmit={saveName} onKeyDown={(event) => {
             if (event.key === 'Escape') setDraftName(null);
@@ -338,7 +338,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
           </form>
         )}
         {(exercise.notes || exercise.previousWeight != null || showReminder) && (
-          <div className="space-y-1 px-4 py-2">
+          <div className="space-y-1 border-b border-slate-800 px-4 py-2">
             {exercise.notes && <p className="text-xs text-amber-300">{exercise.notes}</p>}
             {exercise.previousWeight != null && <p className="text-xs text-slate-400">Último peso registrado: {exercise.previousWeight} kg</p>}
             {showReminder && (
@@ -349,13 +349,13 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
             )}
           </div>
         )}
-        <div className="space-y-1">
+        <div>
           <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-2 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-400"><span>Serie</span><span>Reps</span><span>Peso kg</span><span className="text-center">Hecha</span></div>
           {exercise.sets.map((set) => {
             const canComplete = canCompleteSet(set);
             const invalidReps = String(set.actualReps ?? '') !== '' && !isValidSetReps(set.actualReps);
             return (
-              <div key={set.id} className={`grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-x-2 gap-y-1 items-center px-3 py-2 ${set.completed && !allSetsCompleted ? 'bg-emerald-500/[0.06]' : ''}`}>
+              <div key={set.id} className={`grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-x-2 gap-y-1 items-center px-3 py-3 border-t border-slate-800/70 ${set.completed && !allSetsCompleted ? 'bg-emerald-500/[0.06]' : ''}`}>
                 <span className="text-center font-black text-white">{set.number}</span>
                 <input aria-invalid={invalidReps} aria-describedby={`set-target-${set.id}`} aria-label={`Repeticiones serie ${set.number} de ${exercise.exercise}`} inputMode="numeric" type="number" min="1" step="1" value={set.actualReps} onChange={(event) => onUpdateSet(set.id, { actualReps: event.target.value })} className={`${setInputClasses} ${neutralInputColors}`} />
                 <input aria-label={`Peso serie ${set.number} de ${exercise.exercise}`} inputMode="decimal" type="number" min="0.1" step="0.1" value={set.weight} onChange={(event) => onUpdateSet(set.id, { weight: event.target.value })} className={`${setInputClasses} ${weightInputColors}`} />
@@ -366,8 +366,8 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
             );
           })}
         </div>
-        <button type="button" onClick={addSet} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 py-3 text-sm font-bold text-slate-500 hover:bg-slate-900 hover:text-emerald-400"><Plus size={15} /> Añadir serie</button>
-        <details className="group">
+        <button type="button" onClick={addSet} className="w-full border-t border-slate-800 py-3 text-sm font-bold text-slate-500 hover:text-emerald-400 hover:bg-slate-900 flex items-center justify-center gap-2"><Plus size={15} /> Añadir serie</button>
+        <details className="group border-t border-slate-800">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-bold text-slate-300">
             Ajustar pendientes <ChevronDown size={16} className="group-open:rotate-180" />
           </summary>
@@ -376,7 +376,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
             <PendingSetsField label="Peso kg" inputColors={weightInputColors} buttonLabel="Aplicar peso a pendientes" min="0.1" step="0.1" inputMode="decimal" defaultValue={exercise.sets.find((set) => set.weight)?.weight || ''} onSubmit={(event) => applyToPending(event, 'weight')} />
           </div>
         </details>
-        <label className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm text-slate-300">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 border-t border-slate-800 px-3 py-2 text-sm text-slate-300">
           <input type="checkbox" checked={Boolean(exercise.moreWeightNextTime)} onChange={(event) => {
             const moreWeightNextTime = event.target.checked;
             onUpdateExercise((current) => ({ ...current, moreWeightNextTime }));
