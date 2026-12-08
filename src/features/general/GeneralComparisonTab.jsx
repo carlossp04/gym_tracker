@@ -1,5 +1,6 @@
 import { Activity, BarChart3, Dumbbell, Layers, TrendingUp } from 'lucide-react';
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Legend, Line, XAxis, YAxis } from 'recharts';
+import ChartWithDetails from '../../components/ChartWithDetails';
 
 export default function GeneralComparisonTab({
   generalComparisonData,
@@ -54,70 +55,60 @@ export default function GeneralComparisonTab({
         ))}
       </div>
 
-      <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl shadow-xl relative overflow-hidden">
-        <div className="flex items-center justify-between mb-8">
-          <h2 className="text-lg font-bold flex items-center gap-2 text-white">
-            <BarChart3 className="text-cyan-400" /> Kilos Movidos por Semana
-          </h2>
-        </div>
-        <div className="h-[420px] w-full">
-          {weeklyVolumeData.length > 0 ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={weeklyVolumeData} margin={{ top: 10, right: 30, bottom: 10, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis dataKey="week" stroke="#64748b" fontSize={12} tickMargin={15} axisLine={false} tickLine={false} />
-                <YAxis stroke="#64748b" fontSize={12} axisLine={false} tickLine={false} tickFormatter={(value) => `${Math.round(value / 1000)}k`} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc', borderRadius: '12px', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.5)' }} labelStyle={{ color: '#94a3b8', marginBottom: '0.5rem' }} formatter={(value, name, item) => formatVolumeTooltip(value, name, item, 'Volumen semanal')} />
-                <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                {availableUsers.map((user, idx) => (
-                  <Line key={user} type="monotone" dataKey={user} name={user} stroke={userColors[idx % userColors.length]} strokeWidth={3} dot={weeklyVolumeData.length < 30 ? { r: 4, fill: '#0f172a', stroke: userColors[idx % userColors.length], strokeWidth: 2 } : false} activeDot={{ r: 6 }} />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-slate-600 space-y-4">
-              <Dumbbell size={48} className="opacity-20" />
-              <p className="font-medium">No hay datos suficientes para comparar</p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl shadow-xl relative overflow-hidden">
-        <div className="flex items-center justify-between mb-8">
-          <h2 className="text-lg font-bold flex items-center gap-2 text-white">
-            <TrendingUp className="text-cyan-400" /> Volumen Acumulado
-          </h2>
-        </div>
-        <div className="h-[420px] w-full">
-          {generalComparisonData.length > 0 ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={generalComparisonData} margin={{ top: 10, right: 30, bottom: 10, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis dataKey="date" stroke="#64748b" fontSize={12} tickMargin={15} axisLine={false} tickLine={false} />
-                <YAxis stroke="#64748b" fontSize={12} axisLine={false} tickLine={false} tickFormatter={(value) => `${Math.round(value / 1000)}k`} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc', borderRadius: '12px', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.5)' }} labelStyle={{ color: '#94a3b8', marginBottom: '0.5rem' }} formatter={(value, name, item) => formatVolumeTooltip(value, name, item, 'Volumen')} />
-                <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                {availableUsers.map((user, idx) => (
-                  <Line key={user} type="monotone" dataKey={user} name={user} stroke={userColors[idx % userColors.length]} strokeWidth={3} dot={generalComparisonData.length < 30 ? { r: 4, fill: '#0f172a', stroke: userColors[idx % userColors.length], strokeWidth: 2 } : false} activeDot={{ r: 6 }} />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-slate-600 space-y-4">
-              <Dumbbell size={48} className="opacity-20" />
-              <p className="font-medium">No hay datos suficientes para comparar</p>
-            </div>
-          )}
-        </div>
-      </div>
+      <VolumeChart title="Kilos Movidos por Semana" icon={BarChart3} data={weeklyVolumeData} periodKey="week" users={availableUsers} userColors={userColors} />
+      <VolumeChart title="Volumen Acumulado" icon={TrendingUp} data={generalComparisonData} periodKey="date" users={availableUsers} userColors={userColors} />
     </div>
   );
 }
 
-function formatVolumeTooltip(value, name, item, label) {
-  const reps = item.payload?.[`${name}__reps`];
-  return [`${Number(value).toLocaleString()} kg${reps ? ` · ${reps} reps` : ''}`, `${label} ${name}`];
+function VolumeChart({ title, icon, data, periodKey, users, userColors }) {
+  const Icon = icon;
+
+  return (
+    <div className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
+      <h2 className="mb-8 flex items-center gap-2 text-lg font-bold text-white">
+        <Icon className="text-cyan-400" /> {title}
+      </h2>
+      {data.length > 0 ? (
+        <ChartWithDetails data={data} heightClass="h-[420px]" detail={<VolumeChartDetail />}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+          <XAxis dataKey={periodKey} stroke="#64748b" fontSize={12} tickMargin={15} axisLine={false} tickLine={false} />
+          <YAxis stroke="#64748b" fontSize={12} axisLine={false} tickLine={false} tickFormatter={(value) => `${Math.round(value / 1000)}k`} />
+          <Legend wrapperStyle={{ paddingTop: '20px' }} />
+          {users.map((user, index) => {
+            const color = userColors[index % userColors.length];
+            return (
+              <Line key={user} type="monotone" dataKey={user} name={user} stroke={color} strokeWidth={3} dot={data.length < 30 ? { r: 4, fill: '#0f172a', stroke: color, strokeWidth: 2 } : false} activeDot={{ r: 6 }} />
+            );
+          })}
+        </ChartWithDetails>
+      ) : (
+        <div className="flex h-[420px] flex-col items-center justify-center space-y-4 text-slate-600">
+          <Dumbbell size={48} className="opacity-20" />
+          <p className="font-medium">No hay datos suficientes para comparar</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function VolumeChartDetail({ active, label, payload }) {
+  if (!active || !payload?.length) return null;
+
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="font-bold text-slate-300">{label}</p>
+      <ul className="flex flex-wrap gap-x-6 gap-y-2">
+        {payload.map(({ dataKey, name, value, color, payload: point }) => (
+          <li key={dataKey} className="min-w-0 break-words text-slate-300">
+            <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full" style={{ backgroundColor: color }} />
+            <strong className="text-white">{name}</strong> · {Number(value).toLocaleString('es-ES')} kg
+            {point?.[`${name}__reps`] ? ` · ${point[`${name}__reps`]} reps` : ''}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function SummaryMetric({ icon, label, value }) {

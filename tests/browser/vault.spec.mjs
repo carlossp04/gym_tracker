@@ -12,6 +12,42 @@ async function unlock(page, password) {
   await expect(page.getByRole('heading', { name: 'Hoy' })).toBeVisible();
 }
 
+test('a remembered device shows only the loading screen before opening the vault', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type=password]').fill('fixture-password');
+  await page.getByRole('checkbox', { name: /Recordar este dispositivo/ }).check();
+  await page.getByRole('button', { name: 'Crear y empezar' }).click();
+  await expect(page.getByRole('heading', { name: 'Hoy' })).toBeVisible();
+
+  await page.addInitScript(() => {
+    const decrypt = SubtleCrypto.prototype.decrypt;
+    const waitForTest = new Promise((resolve) => { window.resumeRememberedUnlock = resolve; });
+    SubtleCrypto.prototype.decrypt = async function (...args) {
+      await waitForTest;
+      return decrypt.apply(this, args);
+    };
+
+    window.loginFormAppeared = false;
+    new MutationObserver(() => {
+      if (document.querySelector('input[type="email"], input[type="password"]')) window.loginFormAppeared = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.reload();
+
+  const loading = page.getByRole('status').filter({ hasText: 'Cargando tus entrenamientos…' });
+  await expect(loading).toBeVisible();
+  await expect(page.locator('form')).toHaveCount(0);
+  await page.evaluate(() => window.resumeRememberedUnlock());
+  await expect(page.getByRole('heading', { name: 'Hoy' })).toBeVisible();
+  await expect(loading).toHaveCount(0);
+  expect(await page.evaluate(() => window.loginFormAppeared)).toBe(false);
+
+  await page.getByRole('button', { name: 'Bloquear' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Entrar a mis entrenamientos' })).toBeVisible();
+  await expect(loading).toHaveCount(0);
+});
+
 test('immediate lock retains a set edit and finishing survives reopening', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(([key, record]) => localStorage.setItem(key, record), [storageKey, fixture]);
@@ -194,6 +230,56 @@ test('the summary compares with the immediately preceding workout on the same da
   await expect(page.getByText(/mismo día/)).toBeVisible();
   await page.getByText('Ver comparación por ejercicio', { exact: true }).click();
   await expect(page.getByText(/Volumen de \d+ a \d+ kg · 1 → 1 series/)).toBeVisible();
+
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await page.getByRole('button', { name: 'Historial' }).click();
+  await page.getByRole('button', { name: 'Ver resumen 2', exact: true }).click();
+  const summary = page.getByRole('dialog', { name: 'Resumen del entrenamiento' });
+  await expect(summary.getByText(/80 kg, frente a 60 kg la última vez/)).toBeVisible();
+  await expect(summary.getByText('1/1', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(summary).toBeHidden();
+
+  await page.setViewportSize({ width: 390, height: 840 });
+  await page.getByRole('button', { name: 'Ver resumen 3', exact: true }).click();
+  await expect(summary.getByText(/100 kg, frente a 80 kg la última vez/)).toBeVisible();
+  await summary.getByRole('button', { name: 'Volver al historial' }).click();
+  await expect(summary).toBeHidden();
+});
+
+test('chart details stay below the plot while selecting a different point', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 390, height: 840 }, hasTouch: true });
+  try {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await deriveKey('fixture-password', salt);
+    const record = await encryptRecord(key, salt, {
+      trainingText: '[04/10/26, 12:00] Ana: Sentadilla\n2 x 8 x 60\n[03/10/26, 12:00] Ana: Sentadilla\n2 x 8 x 55',
+    }, 1);
+    await page.goto('/');
+    await page.evaluate(([name, value]) => localStorage.setItem(name, value), [storageKey, JSON.stringify(record)]);
+    await page.reload();
+    await unlock(page, 'fixture-password');
+    await page.getByRole('button', { name: 'Progreso', exact: true }).click();
+
+    const bars = page.getByRole('region', { name: 'Detalle del gráfico' });
+    const plots = page.locator('.recharts-wrapper');
+    await expect(bars).toContainText('60 kg');
+    await plots.first().locator('.recharts-line-dot').first().tap();
+    await expect(bars).toContainText('55 kg');
+    const progressPlot = await plots.boundingBox();
+    expect((await bars.boundingBox()).y).toBeGreaterThanOrEqual(progressPlot.y + progressPlot.height);
+
+    await page.getByRole('button', { name: 'Resumen y comparativas' }).click();
+    await expect(bars).toHaveCount(2);
+    for (let index = 0; index < 2; index++) {
+      await expect(bars.nth(index)).toContainText('kg');
+      const plot = await plots.nth(index).boundingBox();
+      expect((await bars.nth(index).boundingBox()).y).toBeGreaterThanOrEqual(plot.y + plot.height);
+    }
+  } finally {
+    await page.close();
+  }
 });
 
 test('a workout checkbox selects the whole dated session on desktop and mobile', async ({ page }) => {
@@ -214,6 +300,12 @@ test('a workout checkbox selects the whole dated session on desktop and mobile',
   await expect(current).toHaveJSProperty('indeterminate', true);
   const search = page.getByRole('searchbox', { name: 'Buscar registros' });
   await search.fill('Sentadilla');
+  await page.getByRole('row').filter({ has: current }).getByRole('button', { name: 'Ver resumen', exact: true }).click();
+  const summary = page.getByRole('dialog', { name: 'Resumen del entrenamiento' });
+  await expect(summary.getByText('4', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Comparación con la última vez')).toBeVisible();
+  await summary.getByRole('button', { name: 'Volver al historial' }).click();
+  await expect(search).toHaveValue('Sentadilla');
   await current.check();
   await expect(other).not.toBeChecked();
   await expect(page.getByText('2 seleccionados · 1 fuera de los filtros')).toBeVisible();

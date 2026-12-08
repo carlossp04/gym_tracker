@@ -15,7 +15,7 @@ export default function TrainingRecordsTab({
   onDeleteTrainingEntry,
   onDeleteWorkoutExercise,
   onDeleteSelectedTrainingEntries,
-  drafts, onDraftChange, onRepeatWorkout, onSaveAsRoutine, isSaving,
+  drafts, onDraftChange, onRepeatWorkout, onSaveAsRoutine, onViewSummary, isSaving,
 }) {
   const [savedFilters, setSavedFilters] = useDraftField(drafts, onDraftChange, 'historyFilters', () => ({ ...getInitialFilters(null), user: drafts.profile || ALL_OPTIONS }));
   const [focusedFilters, setFocusedFilters] = useState(() => getInitialFilters(focusedWorkout));
@@ -275,6 +275,7 @@ export default function TrainingRecordsTab({
                 <WorkoutGroup
                   onRepeatWorkout={onRepeatWorkout}
                   onSaveAsRoutine={onSaveAsRoutine}
+                  onViewSummary={onViewSummary}
                   isSaving={isSaving}
                   key={group.key}
                   canEdit={canEdit}
@@ -309,7 +310,7 @@ export default function TrainingRecordsTab({
                     <p className="text-sm text-slate-400">{group.date} · {group.user} · {group.entries.reduce((sum, entry) => sum + entry.sets, 0)} series</p>
                   </div>
                 </div>
-                <WorkoutActions entries={fullWorkoutEntries.get(group.key)} isSaving={isSaving} onRepeat={onRepeatWorkout} onSaveAsRoutine={onSaveAsRoutine} />
+                <WorkoutActions entries={fullWorkoutEntries.get(group.key)} isSaving={isSaving} onRepeat={onRepeatWorkout} onSaveAsRoutine={onSaveAsRoutine} onViewSummary={onViewSummary} />
                 {[...groupEntriesByExercise(group.entries)].map(([exercise, entries]) => {
                   const rows = entries.map((entry) => (
                     <div key={entry.id} className="rounded-xl bg-slate-950 p-3 flex items-center gap-3">
@@ -361,7 +362,7 @@ function WorkoutGroup({
   selectedEntryIdSet,
   onToggleEntrySelection,
   onSetEntriesSelected,
-  onRepeatWorkout, onSaveAsRoutine, isSaving,
+  onRepeatWorkout, onSaveAsRoutine, onViewSummary, isSaving,
 }) {
   const stripeClass = groupIndex % 2 === 0 ? 'border-l-4 border-l-emerald-500/80' : 'border-l-4 border-l-cyan-500/80';
   const rowBgClass = groupIndex % 2 === 0 ? 'bg-emerald-500/[0.03]' : 'bg-cyan-500/[0.03]';
@@ -393,7 +394,7 @@ function WorkoutGroup({
               <span className="bg-slate-950/70 border border-slate-800 rounded-full px-2 py-1">{group.entries.reduce((sum, entry) => sum + entry.sets, 0)} series</span>
               <span className="bg-slate-950/70 border border-slate-800 rounded-full px-2 py-1">{totalVolume} kg vol</span>
             </div>
-            <WorkoutActions entries={workoutEntries} isSaving={isSaving} onRepeat={onRepeatWorkout} onSaveAsRoutine={onSaveAsRoutine} />
+            <WorkoutActions entries={workoutEntries} isSaving={isSaving} onRepeat={onRepeatWorkout} onSaveAsRoutine={onSaveAsRoutine} onViewSummary={onViewSummary} />
           </div>
         </td>
       </tr>
@@ -534,8 +535,26 @@ function groupEntriesByWorkout(entries) {
   return groups;
 }
 
-function WorkoutActions({ entries, isSaving, onRepeat, onSaveAsRoutine }) {
-  return <div className="flex flex-wrap gap-2"><button type="button" disabled={isSaving} onClick={() => onRepeat(entries)} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 disabled:opacity-40">Repetir hoy</button><button type="button" disabled={isSaving} onClick={() => onSaveAsRoutine(entries)} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 disabled:opacity-40">Guardar como rutina</button></div>;
+function WorkoutActions({ entries, isSaving, onRepeat, onSaveAsRoutine, onViewSummary }) {
+  // The history groups by day and name. Newer records can identify each session within that group.
+  const sessions = new Map();
+  for (const entry of entries) {
+    if (!sessions.has(entry.workoutId)) sessions.set(entry.workoutId, []);
+    sessions.get(entry.workoutId).push(entry);
+  }
+  const actionClass = 'rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 disabled:opacity-40';
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {[...sessions].map(([id, sessionEntries], index) => (
+        <button key={id ?? sessionEntries[0].id} type="button" onClick={() => onViewSummary(sessionEntries)} className="rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25">
+          {sessions.size > 1 ? `Ver resumen ${index + 1}` : 'Ver resumen'}
+        </button>
+      ))}
+      <button type="button" disabled={isSaving} onClick={() => onRepeat(entries)} className={actionClass}>Repetir hoy</button>
+      <button type="button" disabled={isSaving} onClick={() => onSaveAsRoutine(entries)} className={actionClass}>Guardar como rutina</button>
+    </div>
+  );
 }
 
 function getInitialFilters(focusedWorkout) {

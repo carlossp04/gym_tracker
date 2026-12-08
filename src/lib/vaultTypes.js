@@ -12,6 +12,7 @@
  * @property {string} [routineId]
  * @property {string} [sessionId]
  * @property {string} [workoutId]
+ * @property {number} [plannedSets]
  */
 
 /**

@@ -1,5 +1,6 @@
 import { Calendar, Dumbbell, Eye, TrendingUp, User, Users } from 'lucide-react';
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Legend, Line, XAxis, YAxis } from 'recharts';
+import ChartWithDetails from '../../components/ChartWithDetails';
 import SearchableSelect from '../../components/SearchableSelect';
 
 export default function ProgressTab({
@@ -90,31 +91,26 @@ export default function ProgressTab({
           </h2>
           <WeightModeToggle value={weightMode} onChange={onWeightModeChange} />
         </div>
-        <div className="h-[350px] w-full">
-          {chartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 10, right: 30, bottom: 10, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis dataKey="date" stroke="#64748b" fontSize={12} tickMargin={15} axisLine={false} tickLine={false} />
-                <YAxis stroke="#64748b" fontSize={12} domain={['dataMin - 5', 'dataMax + 5']} axisLine={false} tickLine={false} tickFormatter={(value) => `${value}kg`} />
-                <Tooltip content={<ProgressTooltip isAllUsers={isAllUsers} weightMode={weightMode} />} />
-                {isAllUsers && <Legend wrapperStyle={{ paddingTop: '20px' }} />}
-                {isAllUsers ? (
-                  chartUsers.map((user, idx) => (
-                    <Line key={user} type="monotone" dataKey={user} name={user} stroke={userColors[idx % userColors.length]} strokeWidth={3} connectNulls dot={chartData.length < 30 ? { r: 4, fill: '#0f172a', stroke: userColors[idx % userColors.length], strokeWidth: 2 } : false} activeDot={{ r: 6 }} />
-                  ))
-                ) : (
-                  <Line type="monotone" dataKey="weight" name={weightModeLabel} stroke="#10b981" strokeWidth={4} dot={chartData.length < 30 ? { r: 4, fill: '#0f172a', stroke: '#10b981', strokeWidth: 2 } : false} activeDot={{ r: 8, fill: '#10b981' }} />
-                )}
-              </LineChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-slate-600 space-y-4">
-              <Dumbbell size={48} className="opacity-20" />
-              <p className="font-medium">No hay datos para graficar</p>
-            </div>
-          )}
-        </div>
+        {chartData.length > 0 ? (
+          <ChartWithDetails key={JSON.stringify([selectedUser, selectedExercise, weightMode])} data={chartData} heightClass="h-[350px]" detail={<ProgressChartDetail isAllUsers={isAllUsers} weightMode={weightMode} />}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+            <XAxis dataKey="date" stroke="#64748b" fontSize={12} tickMargin={15} axisLine={false} tickLine={false} />
+            <YAxis stroke="#64748b" fontSize={12} domain={['dataMin - 5', 'dataMax + 5']} axisLine={false} tickLine={false} tickFormatter={(value) => `${value}kg`} />
+            {isAllUsers && <Legend wrapperStyle={{ paddingTop: '20px' }} />}
+            {isAllUsers ? (
+              chartUsers.map((user, idx) => (
+                <Line key={user} type="monotone" dataKey={user} name={user} stroke={userColors[idx % userColors.length]} strokeWidth={3} connectNulls dot={chartData.length < 30 ? { r: 4, fill: '#0f172a', stroke: userColors[idx % userColors.length], strokeWidth: 2 } : false} activeDot={{ r: 6 }} />
+              ))
+            ) : (
+              <Line type="monotone" dataKey="weight" name={weightModeLabel} stroke="#10b981" strokeWidth={4} dot={chartData.length < 30 ? { r: 4, fill: '#0f172a', stroke: '#10b981', strokeWidth: 2 } : false} activeDot={{ r: 8, fill: '#10b981' }} />
+            )}
+          </ChartWithDetails>
+        ) : (
+          <div className="h-[350px] flex flex-col items-center justify-center text-slate-600 space-y-4">
+            <Dumbbell size={48} className="opacity-20" />
+            <p className="font-medium">No hay datos para graficar</p>
+          </div>
+        )}
       </div>
 
       {chartData.length > 0 && (
@@ -201,38 +197,36 @@ function StatCard({ icon, iconClassName, label, value, unit, valueClassName = 't
   );
 }
 
-function ProgressTooltip({ active, label, payload, isAllUsers, weightMode }) {
+function ProgressChartDetail({ active, label, payload, isAllUsers, weightMode }) {
   if (!active || !payload?.length) return null;
   const modeLabel = weightMode === 'max' ? 'Máximo del día' : 'Media del día';
 
   const items = payload
     .filter((item) => item.value != null)
-    .map((item) => buildTooltipItem(item, isAllUsers));
+    .map(({ dataKey, name, payload: point, value }) => ({
+      key: dataKey,
+      user: name,
+      value,
+      bestSets: (isAllUsers ? point?.[`${name}__bestSets`] : point?.bestSets) ?? [],
+    }));
 
   if (items.length === 0) return null;
 
   return (
-    <div className="min-w-56 max-w-72 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 shadow-2xl text-left">
-      <p className="text-xs font-mono text-slate-400 mb-3">{label}</p>
-      <div className="space-y-3">
+    <div className="space-y-2 text-sm">
+      <p className="font-bold text-slate-300">{label} <span className="font-normal text-slate-400">· {modeLabel}</span></p>
+      <ul className="flex flex-wrap gap-x-6 gap-y-2">
         {items.map((item) => (
-          <div key={item.key} className="space-y-2 border-t border-slate-800 first:border-t-0 first:pt-0 pt-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">{modeLabel}</p>
-            {isAllUsers && <p className="text-sm font-bold text-white">{item.user}</p>}
-            <div className="space-y-1">
+          <li key={item.key} className="min-w-0 break-words">
+            <p className="font-bold text-emerald-300">{isAllUsers && <span className="text-white">{item.user} · </span>}{item.value} kg</p>
+            <p className="flex flex-wrap gap-x-3 text-slate-300">
               {item.bestSets.map((set) => (
-                <p key={set.id} className="text-sm text-slate-200">
-                  <span className="font-black text-white">{set.sets}</span>
-                  <span className="text-slate-500"> series x </span>
-                  <span className="font-black text-white">{set.reps}</span>
-                  <span className="text-slate-500"> reps x </span>
-                  <span className="font-black text-emerald-400">{set.weight} kg</span>
-                </p>
+                <span key={set.id}>{set.sets} series × {set.reps} reps × {set.weight} kg</span>
               ))}
-            </div>
-          </div>
+            </p>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }
@@ -344,25 +338,4 @@ function buildProgressTableRows(chartData, chartUsers, isAllUsers) {
         },
       };
     }));
-}
-
-function buildTooltipItem(item, isAllUsers) {
-  const payload = item.payload || {};
-  const user = isAllUsers ? item.name : payload.user;
-  const bestSets = isAllUsers ? payload[`${item.name}__bestSets`] || [] : payload.bestSets || [];
-  const firstBestSet = bestSets[0] || payload;
-  const workoutKey = isAllUsers ? payload[`${item.name}__workoutKey`] : payload.workoutKey;
-
-  return {
-    key: `${user}-${payload.date}-${workoutKey || item.dataKey}`,
-    user,
-    bestSets,
-    workout: {
-      workoutKey,
-      user,
-      date: firstBestSet.date || payload.date,
-      dayLabel: firstBestSet.dayLabel,
-      exercise: firstBestSet.exercise,
-    },
-  };
 }

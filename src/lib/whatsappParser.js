@@ -92,6 +92,7 @@ export function parseWhatsAppChat(text) {
           sessionLink.sessionId = link.sessionId;
         }
         if (typeof link?.workoutId === 'string' && link.workoutId) sessionLink.workoutId = link.workoutId;
+        if (Number.isSafeInteger(link?.plannedSets) && link.plannedSets > 0) sessionLink.plannedSets = link.plannedSets;
       } catch { /* Ignore malformed session metadata. */ }
       return;
     }

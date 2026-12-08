@@ -79,7 +79,7 @@ export function buildWorkoutSummary(workout, completedEntries, history, routines
 
   return {
     completedSets: countSets(completedEntries),
-    plannedSets: workout.exercises?.reduce((sum, exercise) => sum + exercise.sets.length, 0),
+    plannedSets: workout.plannedSets ?? workout.exercises?.reduce((sum, exercise) => sum + exercise.sets.length, 0),
     exerciseCount: currentExercises.size,
     totalVolume: sumVolume(completedEntries),
     previousDate: previousEntries[0]?.date,
@@ -88,4 +88,24 @@ export function buildWorkoutSummary(workout, completedEntries, history, routines
     highlight,
     setsDifference: currentSetsCompared - previousSetsCompared,
   };
+}
+
+export function buildHistoryWorkoutSummary(entries, history, routines) {
+  const first = entries[0];
+  const date = formatDateInput(parseTrainingDate(first.date));
+  const firstIndex = history.findIndex((entry) => entry.id === first.id);
+  const previousHistory = history.filter((entry, index) => {
+    if (!isValidTrainingDate(entry.date)) return false;
+    const entryDate = formatDateInput(parseTrainingDate(entry.date));
+    return entryDate < date || (entryDate === date && index < firstIndex);
+  });
+  const workout = {
+    user: first.user,
+    sessionName: first.dayLabel,
+    date,
+    routineId: first.routineId,
+    sessionId: first.sessionId,
+    plannedSets: first.plannedSets,
+  };
+  return { ...workout, summary: buildWorkoutSummary(workout, entries, previousHistory, routines, {}) };
 }

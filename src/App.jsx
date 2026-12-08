@@ -5,7 +5,7 @@ import { validateVaultPayload } from './lib/vaultPayload';
 import ConfirmationDialog from './components/ConfirmationDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { initialTrainingText, userColors } from './constants/appConstants';
-import AuthScreen from './features/auth/AuthScreen';
+import AuthScreen, { LoadingAuthScreen } from './features/auth/AuthScreen';
 import AppHeader from './features/layout/AppHeader';
 import TabNav from './features/layout/TabNav';
 import ProgressTab from './features/progress/ProgressTab';
@@ -19,9 +19,9 @@ import TrainingEditModal from './features/training/TrainingEditModal';
 import TrainingInputPanel from './features/training/TrainingInputPanel';
 import TrainingRecordsTab from './features/training/TrainingRecordsTab';
 import TodayTab from './features/training/TodayTab';
-import WorkoutSummary from './features/training/WorkoutSummary';
+import WorkoutSummary, { HistoryWorkoutSummaryDialog } from './features/training/WorkoutSummary';
 import { canCompleteSet, inspectTrainingImport, routineFromEntries, todayInputValue, updateMoreWeightReminders, workoutFromEntries } from './lib/workoutFlow';
-import { buildWorkoutSummary } from './lib/workoutSummary';
+import { buildHistoryWorkoutSummary, buildWorkoutSummary } from './lib/workoutSummary';
 import ActiveWorkoutPanel from './features/routines/ActiveWorkoutPanel';
 import RoutinesTab from './features/routines/RoutinesTab';
 import SettingsTab from './features/settings/SettingsTab';
@@ -81,7 +81,7 @@ export default function GymTracker() {
   const [hasVault, setHasVault] = useState(() => hasEncryptedVault());
   const [password, setPassword] = useState('');
   const [rememberDevice, setRememberDevice] = useState(false);
-  const [isCheckingRememberedDevice, setIsCheckingRememberedDevice] = useState(true);
+  const [checkedRememberedKeyId, setCheckedRememberedKeyId] = useState(null);
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [authError, setAuthError] = useState('');
   const [newTrainingText, setNewTrainingText] = useState('');
@@ -91,6 +91,7 @@ export default function GymTracker() {
   const stagedBackup = useRef(null);
   const [uiDrafts, setUiDrafts] = useState({});
   const [completedWorkout, setCompletedWorkout] = useState(null);
+  const [historyWorkoutSummary, setHistoryWorkoutSummary] = useState(null);
   const [remoteVaults, setRemoteVaults] = useState([]);
   const [vaultListMessage, setVaultListMessage] = useState('');
   const [includeDemo, setIncludeDemo] = useState(false);
@@ -124,6 +125,10 @@ export default function GymTracker() {
   const workoutToolbarCollapsed = activeTab === 'training' && Boolean(activeWorkout) && collapsedWorkoutId === activeWorkout.id;
   const remoteUser = remoteSession?.user || null;
   const remoteUserId = remoteUser?.id;
+  const rememberedKeyId = isRemoteAuthReady && (!isRemoteStorage || remoteUserId)
+    ? getRememberedKeyId(initialAutoUnlockVaultId.trim(), remoteUserId)
+    : null;
+  const isCheckingRememberedDevice = !isRemoteAuthReady || (rememberedKeyId !== null && checkedRememberedKeyId !== rememberedKeyId);
 
   const editedData = useMemo(
     () => applyEntryEdits(parsedData, entryEdits, deletedEntryIds),
@@ -223,6 +228,7 @@ export default function GymTracker() {
     setRememberDevice(false);
     setUiDrafts({});
     setCompletedWorkout(null);
+    setHistoryWorkoutSummary(null);
     setRecordsOrigin(null);
     setActiveTab('today');
   }, [close]);
@@ -257,7 +263,10 @@ export default function GymTracker() {
       if (!isCancelled) {
         setRemoteSession(session);
         setIsRemoteAuthReady(true);
-        if (!session && event === 'SIGNED_OUT') clearUnlockedState();
+        if (!session && event === 'SIGNED_OUT') {
+          setCheckedRememberedKeyId(null);
+          clearUnlockedState();
+        }
       }
     });
 
@@ -268,23 +277,16 @@ export default function GymTracker() {
   }, [clearUnlockedState, isRemoteStorage]);
 
   useEffect(() => {
+    if (rememberedKeyId === null) return;
     let isCancelled = false;
 
     const unlockRememberedDevice = async () => {
       const cleanVaultId = initialAutoUnlockVaultId.trim();
 
-      if (isRemoteStorage && (!isRemoteAuthReady || !remoteUserId)) {
-        if (isRemoteAuthReady) setIsCheckingRememberedDevice(false);
-        return;
-      }
-
       try {
-        setIsCheckingRememberedDevice(true);
-        const rememberedKeyId = getRememberedKeyId(cleanVaultId, remoteUserId);
         const rememberedKey = await getRememberedVaultKey(rememberedKeyId);
         if (!rememberedKey || isCancelled) return;
 
-        setIsUnlocking(true);
         const result = await unlockEncryptedVaultWithKey(rememberedKey, cleanVaultId);
         if (!result || isCancelled) return;
 
@@ -292,16 +294,9 @@ export default function GymTracker() {
         setVaultId(cleanVaultId);
         setRememberDevice(true);
       } catch {
-        try {
-          await forgetRememberedVaultKey(getRememberedKeyId(cleanVaultId, remoteUserId));
-        } catch {
-          // Ignore cleanup errors; the normal password flow remains available.
-        }
+        if (!isCancelled) await forgetRememberedVaultKey(rememberedKeyId).catch(() => {});
       } finally {
-        if (!isCancelled) {
-          setIsUnlocking(false);
-          setIsCheckingRememberedDevice(false);
-        }
+        if (!isCancelled) setCheckedRememberedKeyId(rememberedKeyId);
       }
     };
 
@@ -310,7 +305,7 @@ export default function GymTracker() {
     return () => {
       isCancelled = true;
     };
-  }, [initialAutoUnlockVaultId, isRemoteAuthReady, isRemoteStorage, loadTrainingPayload, remoteUserId]);
+  }, [initialAutoUnlockVaultId, loadTrainingPayload, rememberedKeyId]);
 
   const rememberCurrentVaultKey = async (cleanVaultId, key) => {
     if (!rememberDevice) return;
@@ -697,6 +692,7 @@ export default function GymTracker() {
       return false;
     }
 
+    const summary = buildWorkoutSummary(activeWorkout, completedEntries, trainingEntries, routines, aliases);
     const block = buildManualWorkoutText({
       user: activeWorkout.user,
       date: activeWorkout.date,
@@ -704,9 +700,9 @@ export default function GymTracker() {
       routineId: activeWorkout.routineId,
       sessionId: activeWorkout.sessionId,
       workoutId: activeWorkout.id,
+      plannedSets: summary.plannedSets,
       entries: completedEntries,
     });
-    const summary = buildWorkoutSummary(activeWorkout, completedEntries, trainingEntries, routines, aliases);
     const nextMoreWeightReminders = updateMoreWeightReminders(moreWeightReminders, activeWorkout, completedEntries);
     const wasSaved = await appendTrainingBlock(
       block,
@@ -1074,6 +1070,8 @@ export default function GymTracker() {
   };
 
   if (!session || !parsedData) {
+    if (isCheckingRememberedDevice) return <LoadingAuthScreen />;
+
     return (
       <AuthScreen
         hasVault={hasVault}
@@ -1082,7 +1080,6 @@ export default function GymTracker() {
         remoteVaults={remoteVaults}
         vaultListMessage={vaultListMessage}
         isRemoteStorage={isRemoteStorage}
-        isRemoteAuthReady={isRemoteAuthReady}
         remoteUserEmail={remoteUser?.email || ''}
         accountEmail={accountEmail}
         accountPassword={accountPassword}
@@ -1093,7 +1090,6 @@ export default function GymTracker() {
         password={password}
         rememberDevice={rememberDevice}
         isUnlocking={isUnlocking}
-        isCheckingRememberedDevice={isCheckingRememberedDevice}
         authError={authError}
         onAccountEmailChange={setAccountEmail}
         onAccountPasswordChange={setAccountPassword}
@@ -1257,6 +1253,7 @@ export default function GymTracker() {
           <TrainingRecordsTab
             onRepeatWorkout={repeatWorkout}
             onSaveAsRoutine={saveWorkoutAsRoutine}
+            onViewSummary={(entries) => setHistoryWorkoutSummary(buildHistoryWorkoutSummary(entries, trainingEntries, routines))}
             isSaving={saveStatus === 'saving'}
             key={recordsFocus ? JSON.stringify(recordsFocus) : 'history'}
             drafts={uiDrafts}
@@ -1269,6 +1266,18 @@ export default function GymTracker() {
             onDeleteTrainingEntry={deleteTrainingEntry}
             onDeleteWorkoutExercise={deleteWorkoutExercise}
             onDeleteSelectedTrainingEntries={deleteSelectedTrainingEntries}
+          />
+        )}
+
+        {activeTab === 'records' && historyWorkoutSummary && (
+          <HistoryWorkoutSummaryDialog
+            workout={historyWorkoutSummary}
+            onDismiss={() => setHistoryWorkoutSummary(null)}
+            onOpenProgress={() => {
+              handleUserChange(historyWorkoutSummary.user);
+              setHistoryWorkoutSummary(null);
+              setActiveTab('progress');
+            }}
           />
         )}
 
@@ -1430,13 +1439,13 @@ function getRememberedKeyId(vaultId, remoteUserId) {
   return remoteUserId ? `${remoteUserId}:${vaultId}` : vaultId;
 }
 
-function buildManualWorkoutText({ user, date, dayLabel, entries, routineId, sessionId, workoutId }) {
+function buildManualWorkoutText({ user, date, dayLabel, entries, routineId, sessionId, workoutId, plannedSets }) {
   const chatDate = inputToDisplayDate(date);
   const timestamp = '12:00';
   const prefix = `[${chatDate}, ${timestamp}] ${user}:`;
   const lines = [`${prefix} ### ${dayLabel || 'Entrenamiento manual'} ###`];
   if (workoutId || (routineId && sessionId)) {
-    lines.push(`${prefix} ${workoutSessionPrefix} ${JSON.stringify({ routineId, sessionId, workoutId })}`);
+    lines.push(`${prefix} ${workoutSessionPrefix} ${JSON.stringify({ routineId, sessionId, workoutId, plannedSets })}`);
   }
 
   entries.forEach((entry) => {

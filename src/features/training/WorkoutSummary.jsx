@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react';
+import { useEffect, useId, useRef } from 'react';
 import { inputToDisplayDate, parseTrainingDate } from '../../lib/trainingDates.js';
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
@@ -29,15 +30,40 @@ function summaryNote(summary) {
   return notes.join(' ');
 }
 
-export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress, onBack }) {
-  const { sessionName, date, summary } = workout;
-  const { completedSets, plannedSets, exerciseCount, totalVolume, previousDate, exercises, volumeChange } = summary;
+export function HistoryWorkoutSummaryDialog({ workout, onDismiss, onOpenProgress }) {
+  const dialog = useRef(null);
+
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
 
   return (
-    <section className="mx-auto max-w-2xl space-y-5 rounded-3xl border border-emerald-500/30 bg-slate-900 p-4 sm:p-6" aria-labelledby="workout-summary-title">
+    <dialog
+      ref={dialog}
+      aria-label="Resumen del entrenamiento"
+      onCancel={(event) => {
+        event.preventDefault();
+        onDismiss();
+      }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-3xl bg-slate-900 text-slate-100 shadow-2xl backdrop:bg-black/80"
+    >
+      <WorkoutSummary workout={workout} onBack={onDismiss} onOpenProgress={onOpenProgress} historical />
+    </dialog>
+  );
+}
+
+export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress, onBack, historical = false }) {
+  const { sessionName, date, summary } = workout;
+  const { completedSets, plannedSets, exerciseCount, totalVolume, previousDate, exercises, volumeChange } = summary;
+  const titleId = useId();
+
+  return (
+    <section className="mx-auto max-w-2xl space-y-5 rounded-3xl border border-emerald-500/30 bg-slate-900 p-4 sm:p-6" aria-labelledby={titleId}>
       <header>
-        <p className="text-sm font-bold text-emerald-300">Entrenamiento guardado</p>
-        <h2 id="workout-summary-title" className="mt-1 break-words text-2xl font-black text-white">{sessionName}</h2>
+        <p className="text-sm font-bold text-emerald-300">{historical ? 'Resumen del entrenamiento' : 'Entrenamiento guardado'}</p>
+        <h2 id={titleId} className="mt-1 break-words text-2xl font-black text-white">{sessionName}</h2>
         <p className="mt-1 text-sm text-slate-400">{inputToDisplayDate(date)}</p>
       </header>
 
@@ -75,8 +101,8 @@ export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress,
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={onBack} className="min-h-11 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950">Volver a Hoy</button>
-        <button type="button" onClick={onOpenDetails} className="min-h-11 rounded-xl bg-slate-800 px-4 py-2 text-sm font-bold text-white">Ver detalle</button>
+        <button type="button" autoFocus={historical} onClick={onBack} className="min-h-11 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950">{historical ? 'Volver al historial' : 'Volver a Hoy'}</button>
+        {onOpenDetails && <button type="button" onClick={onOpenDetails} className="min-h-11 rounded-xl bg-slate-800 px-4 py-2 text-sm font-bold text-white">Ver detalle</button>}
         <button type="button" onClick={onOpenProgress} className="min-h-11 rounded-xl px-4 py-2 text-sm text-slate-300">Ver progreso</button>
       </div>
     </section>
