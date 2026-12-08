@@ -40,10 +40,8 @@ export function useVaultPersistence(activeWorkout, uiDrafts, setStatus, setMessa
   useEffect(() => {
     if (!session) return;
     const protect = (event) => {
-      if (session.isDirty() || session.isSaving) {
-        event.preventDefault();
-        event.returnValue = '';
-      }
+      event.preventDefault();
+      event.returnValue = true;
     };
     window.addEventListener('online', retry);
     window.addEventListener('beforeunload', protect);

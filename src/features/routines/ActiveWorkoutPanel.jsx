@@ -15,10 +15,10 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
   useLayoutEffect(() => {
     if (!resumeRequested.current) return;
     resumeRequested.current = false;
-    const row = exercisesRef.current.querySelector('[data-pending-set="true"]');
-    if (row) {
-      row.focus({ preventScroll: true });
-      row.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const target = exercisesRef.current.querySelector('[data-pending-set="true"]');
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'center', behavior: 'instant' });
     }
   }, [resumeRequested]);
 
@@ -247,7 +247,15 @@ function RestTimer({ rest, onChange, compact }) {
 
 function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSet, onUpdateExercise, onRemove }) {
   const [draftName, setDraftName] = useState(null);
-  const [expanded, setExpanded] = useState(true);
+  const collapseKey = `gym-tracker.collapsed-exercise.${exercise.id}`;
+  const [expanded, setExpanded] = useState(() => sessionStorage.getItem(collapseKey) !== '1');
+
+  function toggleExpanded() {
+    if (expanded) sessionStorage.setItem(collapseKey, '1');
+    else sessionStorage.removeItem(collapseKey);
+    setExpanded(!expanded);
+  }
+
   const { deletedSet } = exercise;
   const undoButton = useRef(null);
   const detailsId = useId();
@@ -328,7 +336,8 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
             type="button"
             aria-expanded={expanded}
             aria-controls={detailsId}
-            onClick={() => setExpanded((open) => !open)}
+            data-pending-set={!expanded && completed < exercise.sets.length || undefined}
+            onClick={toggleExpanded}
             className={`flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left ${allSetsCompleted ? 'hover:bg-emerald-500/15' : 'hover:bg-slate-800'}`}
           >
             <span className="min-w-0 flex-1">

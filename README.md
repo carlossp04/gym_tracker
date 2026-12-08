@@ -12,7 +12,7 @@ La aplicación se abre en **Hoy**, con acceso a registrar, iniciar o continuar u
 
 Activa la notificación de fin de descanso en **Ajustes** y concede permiso al navegador para recibir también el aviso del sistema. La preferencia se guarda en cada navegador. Mantén GymTracker abierto durante el descanso.
 
-Las series, los borradores de formularios y rutinas, y las preferencias se guardan automáticamente tras una breve pausa al editar. Los borradores forman parte del contenido cifrado. Espera a ver **Guardado** antes de cerrar; mientras hay cambios pendientes el navegador avisa al abandonar la página. Finalizar muestra una revisión y guarda únicamente las series completadas.
+Las series, los borradores de formularios y rutinas, y las preferencias se guardan automáticamente tras una breve pausa al editar. Los borradores forman parte del contenido cifrado. Espera a ver **Guardado** antes de cerrar. Con el espacio desbloqueado, el navegador pide confirmación al recargar o salir de la página después de interactuar con ella. Si recargas, al continuar el entrenamiento en la misma pestaña se mantienen plegados los ejercicios que habías cerrado. Finalizar muestra una revisión y guarda únicamente las series completadas.
 
 Si falla un guardado remoto, se conserva una copia cifrada pendiente en este navegador y se reintenta al recuperar la conexión o al pulsar Reintentar. Un dispositivo que ya abrió el espacio puede recuperar su copia local si la nube no está disponible, siempre que conserve la sesión de cuenta y pueda desbloquearla. Si otra pestaña o dispositivo ha cambiado la revisión, se detiene la edición: el aviso permite descargar los cambios locales antes de volver a abrir la versión guardada. No se realiza una mezcla automática entre versiones.
 

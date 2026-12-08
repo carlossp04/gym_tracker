@@ -32,6 +32,7 @@ test('a remembered device shows only the loading screen before opening the vault
       if (document.querySelector('input[type="email"], input[type="password"]')) window.loginFormAppeared = true;
     }).observe(document, { childList: true, subtree: true });
   });
+  page.once('dialog', (dialog) => dialog.accept());
   await page.reload();
 
   const loading = page.getByRole('status').filter({ hasText: 'Cargando tus entrenamientos…' });
@@ -221,6 +222,47 @@ test('exercise cards collapse independently and highlight when all sets are comp
   await expect(markedRow).toHaveCSS('background-color', completedRowColor);
 });
 
+test('reload confirmation preserves exercise folds and new workouts start expanded', async ({ page }) => {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey('fixture-password', salt);
+  const record = await encryptRecord(key, salt, {
+    trainingText: '[04/10/26, 12:00] Ana: Sentadilla\n2 x 8 x 60\nRemo\n2 x 10 x 40\nPress\n2 x 10 x 30',
+  }, 1);
+  await page.goto('/');
+  await page.evaluate(([name, value]) => localStorage.setItem(name, value), [storageKey, JSON.stringify(record)]);
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await page.getByRole('button', { name: 'Repetir hoy' }).click();
+
+  const toggle = (name) => page.getByRole('heading', { name }).getByRole('button');
+  await toggle(/Sentadilla/).click();
+  await toggle(/Remo/).click();
+  await toggle(/Press/).click();
+  await toggle(/Remo/).click();
+
+  const warning = page.waitForEvent('dialog');
+  await page.evaluate(() => { setTimeout(() => location.reload(), 0); });
+  const dialog = await warning;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await expect(toggle(/Press/)).toHaveAttribute('aria-expanded', 'false');
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await page.getByRole('button', { name: 'Continuar entrenamiento' }).click();
+  await expect(toggle(/Sentadilla/)).toBeFocused();
+  await expect(toggle(/Sentadilla/)).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle(/Remo/)).toHaveAttribute('aria-expanded', 'true');
+  await expect(toggle(/Press/)).toHaveAttribute('aria-expanded', 'false');
+
+  await page.getByRole('button', { name: 'Descartar sesión', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Descartar sesión' }).click();
+  await page.getByRole('button', { name: 'Repetir hoy' }).click();
+  await expect(toggle(/Sentadilla/)).toHaveAttribute('aria-expanded', 'true');
+  await expect(toggle(/Press/)).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('undo restores the original set and continuing focuses the first pending row on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -307,6 +349,7 @@ test('the summary compares with the immediately preceding workout on the same da
   await page.getByText('Ver comparación por ejercicio', { exact: true }).click();
   await expect(page.getByText(/Volumen de \d+ a \d+ kg · 1 → 1 series/)).toBeVisible();
 
+  page.once('dialog', (dialog) => dialog.accept());
   await page.reload();
   await unlock(page, 'fixture-password');
   await page.getByRole('button', { name: 'Historial' }).click();
