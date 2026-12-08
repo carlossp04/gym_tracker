@@ -1,3 +1,5 @@
+import { getWorkoutTiming } from './workoutTiming.js';
+
 const systemPhrases = [
   'mensajes y las llamadas están cifrados',
   'creó el grupo',
@@ -93,6 +95,11 @@ export function parseWhatsAppChat(text) {
         }
         if (typeof link?.workoutId === 'string' && link.workoutId) sessionLink.workoutId = link.workoutId;
         if (Number.isSafeInteger(link?.plannedSets) && link.plannedSets > 0) sessionLink.plannedSets = link.plannedSets;
+        const timing = getWorkoutTiming(link?.startedAt, link?.endedAt);
+        if (timing) {
+          sessionLink.startedAt = timing.startedAt;
+          sessionLink.endedAt = timing.endedAt;
+        }
       } catch { /* Ignore malformed session metadata. */ }
       return;
     }

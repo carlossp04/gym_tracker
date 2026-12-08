@@ -13,6 +13,8 @@
  * @property {string} [sessionId]
  * @property {string} [workoutId]
  * @property {number} [plannedSets]
+ * @property {string} [startedAt]
+ * @property {string} [endedAt]
  */
 
 /**

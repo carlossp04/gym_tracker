@@ -331,6 +331,7 @@ test('undo expires at the original deadline across navigation and reload', async
   const button = (name) => page.getByRole('button', { name, exact: true });
   await button('Repetir hoy').click();
   const sets = page.getByRole('button', { name: /^Marcar serie/ });
+  await expect(sets.first()).toBeVisible();
   const originalCount = await sets.count();
   await button('Eliminar serie 2 de Sentadilla').click();
   await expect(button('Deshacer')).toBeVisible();
@@ -357,16 +358,18 @@ test('undo expires at the original deadline across navigation and reload', async
 });
 
 test('the summary compares with the immediately preceding workout on the same day', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-15T10:00:00'));
   await page.goto('/');
   await page.evaluate(([key, record]) => localStorage.setItem(key, record), [storageKey, fixture]);
   await page.reload();
   await unlock(page, 'fixture-password');
 
-  const finish = async (weight) => {
+  const finish = async (weight, adjustTimes) => {
     await page.getByRole('button', { name: 'Repetir hoy' }).click();
     await page.getByLabel('Peso serie 1 de Sentadilla', { exact: true }).fill(String(weight));
     await page.getByRole('button', { name: 'Marcar serie 1 de Sentadilla', exact: true }).click();
     await page.getByRole('button', { name: 'Finalizar', exact: true }).click();
+    if (adjustTimes) await adjustTimes();
     await page.getByRole('button', { name: 'Guardar y finalizar' }).click();
     await expect(page.getByText('Entrenamiento guardado', { exact: true })).toBeVisible();
   };
@@ -374,14 +377,32 @@ test('the summary compares with the immediately preceding workout on the same da
   await finish(60);
   await page.getByRole('button', { name: 'Volver a Hoy' }).click();
   await finish(80);
+  await expect(page.getByText('Mejora', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Volver a Hoy' }).click();
-  await finish(100);
+  await finish(100, async () => {
+    const dialog = page.getByRole('dialog', { name: 'Resumen de la sesión' });
+    const start = dialog.getByLabel('Hora de inicio');
+    const end = dialog.getByLabel('Hora de finalización');
+    await expect(start).toHaveValue('2027-01-15T10:00');
+    await expect(end).toHaveValue('2027-01-15T10:00');
+    await end.fill('2027-01-15T00:45');
+    await expect(dialog.getByRole('button', { name: 'Guardar y finalizar' })).toBeDisabled();
+    await start.fill('2027-01-14T23:30');
+    await expect(dialog.getByText('1 h 15 min')).toBeVisible();
+  });
 
+  await expect(page.getByText('1 h 15 min')).toBeVisible();
   await expect(page.getByText(/\+25.*de volumen en 1 ejercicio comparable/)).toBeVisible();
   await expect(page.getByText(/100 kg, frente a 80 kg la última vez/)).toBeVisible();
   await expect(page.getByText(/mismo día/)).toBeVisible();
   await page.getByText('Ver comparación por ejercicio', { exact: true }).click();
   await expect(page.getByText(/Volumen de \d+ a \d+ kg · 1 → 1 series/)).toBeVisible();
+  await page.getByRole('button', { name: 'Volver a Hoy' }).click();
+  await finish(100);
+  await expect(page.getByText('Mantenimiento', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Volver a Hoy' }).click();
+  await finish(70);
+  await expect(page.getByText('Peor rendimiento', { exact: true })).toBeVisible();
 
   page.once('dialog', (dialog) => dialog.accept());
   await page.reload();
@@ -397,6 +418,9 @@ test('the summary compares with the immediately preceding workout on the same da
   await page.setViewportSize({ width: 390, height: 840 });
   await page.getByRole('button', { name: 'Ver resumen 3', exact: true }).click();
   await expect(summary.getByText(/100 kg, frente a 80 kg la última vez/)).toBeVisible();
+  await expect(summary.getByText('1 h 15 min')).toBeVisible();
+  await expect(summary.getByText(/23:30/)).toBeVisible();
+  await expect(summary.getByText(/00:45/)).toBeVisible();
   await summary.getByRole('button', { name: 'Volver al historial' }).click();
   await expect(summary).toBeHidden();
 });

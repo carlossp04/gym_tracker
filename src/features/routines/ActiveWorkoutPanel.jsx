@@ -3,6 +3,7 @@ import { Check, ChevronDown, CircleStop, Dumbbell, PanelBottomClose, PanelBottom
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import useDismissibleDetails from '../../lib/useDismissibleDetails';
 import ConfirmationDialog from '../../components/ConfirmationDialog';
+import FinishWorkoutDialog from './FinishWorkoutDialog';
 import RestDurationControls from '../settings/RestDurationControls';
 import { formatRestTime } from '../../lib/restTime';
 import { canCompleteSet, isValidSetReps, moreWeightReminderKey } from '../../lib/workoutFlow';
@@ -166,7 +167,17 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
           <ToolbarToggleIcon size={20} aria-hidden="true" className={toolbarCollapsed && saveStatus === 'error' ? 'text-red-300' : undefined} />
         </button>
       </div>
-      {showFinish && <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="finish-title"><section className="dialog-enter bg-slate-900 border border-slate-700 rounded-3xl p-6 w-full max-w-md space-y-4"><h2 id="finish-title" className="text-xl font-black">Resumen de la sesión</h2><p className="text-slate-300">Se guardarán {completedSets} series completadas de {allSets.length}.</p>{allSets.length > completedSets && <p className="text-amber-300 text-sm">Quedan {allSets.length - completedSets} series pendientes. Puedes volver para completarlas o finalizar solo con las marcadas.</p>}<ul className="space-y-2 text-sm max-h-56 overflow-auto">{workout.exercises.map((exercise) => <li key={exercise.id} className="flex justify-between gap-3"><span>{exercise.exercise}</span><span className="whitespace-nowrap">{exercise.sets.filter((set) => set.completed).length}/{exercise.sets.length}</span></li>)}</ul><div className="flex gap-3"><button autoFocus type="button" disabled={saveStatus === 'saving'} onClick={() => setShowFinish(false)} className="flex-1 bg-slate-800 rounded-xl py-3 font-bold">Seguir entrenando</button><button type="button" disabled={saveStatus === 'saving'} onClick={async () => { if (await onFinish()) setShowFinish(false); }} className="flex-1 bg-emerald-500 text-slate-950 rounded-xl py-3 font-bold">Guardar y finalizar</button></div>{saveStatus === 'error' && <p role="alert" className="text-sm text-red-300">{saveMessage}</p>}</section></div>}
+      {showFinish && (
+        <FinishWorkoutDialog
+          workout={workout}
+          completedSets={completedSets}
+          totalSets={allSets.length}
+          saving={saveStatus === 'saving'}
+          saveError={saveStatus === 'error' ? saveMessage : ''}
+          onFinish={onFinish}
+          onDismiss={() => setShowFinish(false)}
+        />
+      )}
     </div>
   );
 }

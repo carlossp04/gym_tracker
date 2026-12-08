@@ -1,11 +1,26 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
 import { inputToDisplayDate, parseTrainingDate } from '../../lib/trainingDates.js';
+import { formatWorkoutDuration, formatWorkoutTimeInput, getWorkoutTiming } from '../../lib/workoutTiming';
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat('es-ES', { style: 'percent', maximumFractionDigits: 1 });
 const signedPercent = new Intl.NumberFormat('es-ES', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
 const relativeDate = new Intl.RelativeTimeFormat('es-ES', { numeric: 'auto' });
+const time = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit' });
+const dayAndTime = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const comparisonStyles = {
+  improved: { label: 'Mejora', card: 'border-emerald-500/60 bg-emerald-950', text: 'text-emerald-300' },
+  maintained: { label: 'Mantenimiento', card: 'border-yellow-500/60 bg-yellow-950', text: 'text-yellow-300' },
+  declined: { label: 'Peor rendimiento', card: 'border-red-500/60 bg-red-950', text: 'text-red-300' },
+  unavailable: { label: 'Sin comparación', card: 'border-slate-700 bg-slate-900', text: 'text-slate-300' },
+};
+
+function getComparisonStyle(volumeChange) {
+  if (volumeChange === null) return comparisonStyles.unavailable;
+  if (Math.round(Math.abs(volumeChange) * 1000) === 0) return comparisonStyles.maintained;
+  return volumeChange > 0 ? comparisonStyles.improved : comparisonStyles.declined;
+}
 
 function previousDateLabel(date, workoutDate) {
   const previous = parseTrainingDate(date);
@@ -55,14 +70,20 @@ export function HistoryWorkoutSummaryDialog({ workout, onDismiss, onOpenProgress
 }
 
 export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress, onBack, historical = false }) {
-  const { sessionName, date, summary } = workout;
+  const { sessionName, date, summary, startedAt, endedAt } = workout;
   const { completedSets, plannedSets, exerciseCount, totalVolume, previousDate, exercises, volumeChange } = summary;
   const titleId = useId();
+  const comparison = getComparisonStyle(volumeChange);
+  const timing = getWorkoutTiming(startedAt, endedAt);
+  const timeFormat = timing && formatWorkoutTimeInput(startedAt).slice(0, 10) !== formatWorkoutTimeInput(endedAt).slice(0, 10) ? dayAndTime : time;
 
   return (
-    <section className="mx-auto max-w-2xl space-y-5 rounded-3xl border border-emerald-500/30 bg-slate-900 p-4 sm:p-6" aria-labelledby={titleId}>
+    <section className={`mx-auto max-w-2xl space-y-5 rounded-3xl border p-4 sm:p-6 ${comparison.card}`} aria-labelledby={titleId}>
       <header>
-        <p className="text-sm font-bold text-emerald-300">{historical ? 'Resumen del entrenamiento' : 'Entrenamiento guardado'}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
+          <p className="text-slate-200">{historical ? 'Resumen del entrenamiento' : 'Entrenamiento guardado'}</p>
+          <p className={`rounded-lg bg-slate-950/60 px-2 py-1 ${comparison.text}`}>{comparison.label}</p>
+        </div>
         <h2 id={titleId} className="mt-1 break-words text-2xl font-black text-white">{sessionName}</h2>
         <p className="mt-1 text-sm text-slate-400">{inputToDisplayDate(date)}</p>
       </header>
@@ -73,13 +94,20 @@ export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress,
         <SummaryStat label="Volumen total" value={`${number.format(totalVolume)} kg`} />
       </dl>
       {plannedSets > 0 && <p className="text-sm text-slate-300"><strong className="text-white">{percent.format(completedSets / plannedSets)}</strong> del plan completado</p>}
+      {timing && (
+        <dl className="grid grid-cols-3 gap-2">
+          <SummaryStat label="Inicio" value={timeFormat.format(new Date(timing.startedAt))} />
+          <SummaryStat label="Fin" value={timeFormat.format(new Date(timing.endedAt))} />
+          <SummaryStat label="Duración" value={formatWorkoutDuration(timing.durationMs)} />
+        </dl>
+      )}
 
       <div className="space-y-2 rounded-2xl bg-slate-950/70 p-4">
         <h3 className="font-bold text-white">{previousDate ? 'Comparación con la última vez' : 'Primera sesión registrada'}</h3>
         {previousDate && <>
           <p className="text-sm text-slate-400">{previousDateLabel(previousDate, date)}</p>
           {volumeChange !== null
-            ? <p className="text-sm text-slate-300"><strong className={volumeChange > 0 ? 'text-emerald-300' : 'text-white'}>{signedPercent.format(volumeChange)}</strong> de volumen en {exercises.length} {exercises.length === 1 ? 'ejercicio comparable' : 'ejercicios comparables'}</p>
+            ? <p className="text-sm text-slate-300"><strong className={comparison.text}>{signedPercent.format(volumeChange)}</strong> de volumen en {exercises.length} {exercises.length === 1 ? 'ejercicio comparable' : 'ejercicios comparables'}</p>
             : <p className="text-sm text-slate-300">{exercises.length ? 'Coinciden pocos ejercicios para comparar el volumen general.' : 'Las dos sesiones tienen ejercicios distintos.'}</p>}
         </>}
         <p className="text-sm text-slate-300">{summaryNote(summary)}</p>

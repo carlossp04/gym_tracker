@@ -672,7 +672,7 @@ export default function GymTracker() {
     }
   };
 
-  const finishActiveWorkout = async () => {
+  const finishActiveWorkout = async ({ startedAt, endedAt }) => {
     if (!activeWorkout) return false;
     if (activeWorkout.exercises.some((exercise) => exercise.sets.some((set) => set.completed && !canCompleteSet(set)))) {
       setSaveStatus('error');
@@ -706,6 +706,8 @@ export default function GymTracker() {
       sessionId: activeWorkout.sessionId,
       workoutId: activeWorkout.id,
       plannedSets: summary.plannedSets,
+      startedAt,
+      endedAt,
       entries: completedEntries,
     });
     const nextMoreWeightReminders = updateMoreWeightReminders(moreWeightReminders, activeWorkout, completedEntries);
@@ -715,7 +717,7 @@ export default function GymTracker() {
       completedEntries.length,
       { activeWorkout: null, moreWeightReminders: nextMoreWeightReminders },
     );
-    if (wasSaved) setCompletedWorkout({ ...activeWorkout, summary });
+    if (wasSaved) setCompletedWorkout({ ...activeWorkout, startedAt, endedAt, summary });
     return wasSaved;
   };
 
@@ -1462,13 +1464,13 @@ function getRememberedKeyId(vaultId, remoteUserId) {
   return remoteUserId ? `${remoteUserId}:${vaultId}` : vaultId;
 }
 
-function buildManualWorkoutText({ user, date, dayLabel, entries, routineId, sessionId, workoutId, plannedSets }) {
+function buildManualWorkoutText({ user, date, dayLabel, entries, routineId, sessionId, workoutId, plannedSets, startedAt, endedAt }) {
   const chatDate = inputToDisplayDate(date);
   const timestamp = '12:00';
   const prefix = `[${chatDate}, ${timestamp}] ${user}:`;
   const lines = [`${prefix} ### ${dayLabel || 'Entrenamiento manual'} ###`];
   if (workoutId || (routineId && sessionId)) {
-    lines.push(`${prefix} ${workoutSessionPrefix} ${JSON.stringify({ routineId, sessionId, workoutId, plannedSets })}`);
+    lines.push(`${prefix} ${workoutSessionPrefix} ${JSON.stringify({ routineId, sessionId, workoutId, plannedSets, startedAt, endedAt })}`);
   }
 
   entries.forEach((entry) => {

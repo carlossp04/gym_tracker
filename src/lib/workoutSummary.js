@@ -106,6 +106,8 @@ export function buildHistoryWorkoutSummary(entries, history, routines) {
     routineId: first.routineId,
     sessionId: first.sessionId,
     plannedSets: first.plannedSets,
+    startedAt: first.startedAt,
+    endedAt: first.endedAt,
   };
   return { ...workout, summary: buildWorkoutSummary(workout, entries, previousHistory, routines, {}) };
 }
