@@ -43,6 +43,7 @@ test('a remembered device shows only the loading screen before opening the vault
   expect(await page.evaluate(() => window.loginFormAppeared)).toBe(false);
 
   await page.getByRole('button', { name: 'Bloquear' }).click();
+  await expect(page.getByRole('button', { name: 'Entrar a mis entrenamientos' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Entrar a mis entrenamientos' })).toBeVisible();
   await expect(loading).toHaveCount(0);
@@ -105,6 +106,14 @@ test('collapsing the workout controls hides mobile navigation and keeps the rest
   await collapseTop.press('Enter');
   await expect(expandTop).toBeFocused();
   await expect(expandTop).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('banner')).toHaveCSS('position', 'fixed');
+  await expect(page.getByRole('main')).toHaveCSS('margin-top', '0px');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const workoutCard = await page.locator('main section').first().boundingBox();
+  const sessionTitle = await page.getByRole('main').getByRole('heading', { level: 2 }).first().boundingBox();
+  const headerButton = await expandTop.boundingBox();
+  expect(workoutCard.y).toBe(16);
+  expect(sessionTitle.x + sessionTitle.width).toBeLessThanOrEqual(headerButton.x);
   await expect(settings).toBeHidden();
   await expect(lock).toBeHidden();
   await expect(finish).toBeVisible();
@@ -144,6 +153,14 @@ test('collapsing the workout controls hides mobile navigation and keeps the rest
   await expect(navigation).toBeVisible();
   await expect(settings).toBeVisible();
   await expect(lock).toBeVisible();
+
+  await page.setViewportSize({ width: 768, height: 840 });
+  await collapseTop.click();
+  const desktopNav = await navigation.boundingBox();
+  const desktopHeaderButton = await expandTop.boundingBox();
+  expect(desktopNav.x + desktopNav.width).toBeLessThanOrEqual(desktopHeaderButton.x);
+  await expandTop.click();
+  await expect(page.getByRole('banner')).toHaveCSS('position', 'sticky');
 });
 
 test('exercise cards collapse independently and highlight when all sets are complete', async ({ page }) => {

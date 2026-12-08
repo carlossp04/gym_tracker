@@ -1,14 +1,14 @@
 import { Dumbbell, Lock, PanelTopClose, PanelTopOpen, Settings } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 
-export default function AppHeader({ onReset, onToggleSettings, isSettingsOpen }) {
-  const [collapsed, setCollapsed] = useState(false);
+export default function AppHeader({ collapsed, floating, onToggle, onReset, onToggleSettings, isSettingsOpen }) {
   const controlsId = useId();
   const toggleLabel = collapsed ? 'Expandir barra superior' : 'Colapsar barra superior';
   const ToggleIcon = collapsed ? PanelTopOpen : PanelTopClose;
+  const placement = floating ? 'fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))]' : 'sticky top-0 py-1';
 
   return (
-    <header className={`sticky top-0 z-20 px-4 ${collapsed ? 'pointer-events-none py-1' : 'border-b border-slate-800 bg-slate-900/80 py-4 backdrop-blur-md'}`}>
+    <header className={`z-20 px-4 ${collapsed ? `pointer-events-none ${placement}` : 'sticky top-0 border-b border-slate-800 bg-slate-900/80 py-4 backdrop-blur-md'}`}>
       <div className="mx-auto flex max-w-6xl items-center justify-end gap-1 sm:gap-2">
         <div id={controlsId} className={collapsed ? 'hidden' : 'flex min-w-0 flex-1 items-center justify-between'}>
           <div className="flex items-center gap-3">
@@ -34,7 +34,7 @@ export default function AppHeader({ onReset, onToggleSettings, isSettingsOpen })
           aria-controls={controlsId}
           aria-label={toggleLabel}
           title={toggleLabel}
-          onClick={() => setCollapsed((current) => !current)}
+          onClick={onToggle}
           className={`grid size-11 shrink-0 place-items-center rounded-lg text-slate-200 hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${collapsed ? 'pointer-events-auto border border-slate-700 bg-slate-900/95 shadow-lg' : 'bg-slate-800'}`}
         >
           <ToggleIcon size={20} aria-hidden="true" />

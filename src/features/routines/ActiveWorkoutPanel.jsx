@@ -7,7 +7,7 @@ import RestDurationControls from '../settings/RestDurationControls';
 import { formatRestTime } from '../../lib/restTime';
 import { canCompleteSet, isValidSetReps, moreWeightReminderKey } from '../../lib/workoutFlow';
 
-export default function ActiveWorkoutPanel({ workout, toolbarCollapsed, onToggleToolbar, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
+export default function ActiveWorkoutPanel({ workout, floatingHeader, toolbarCollapsed, onToggleToolbar, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
   const [showFinish, setShowFinish] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [showDiscard, setShowDiscard] = useState(false);
@@ -64,9 +64,9 @@ export default function ActiveWorkoutPanel({ workout, toolbarCollapsed, onToggle
   };
 
   return (
-    <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="space-y-5">
       <section className="bg-slate-900 border border-slate-800 rounded-3xl shadow-xl">
-        <div className="p-5 border-b border-slate-800 space-y-4">
+        <div className={`space-y-4 border-b border-slate-800 p-5 ${floatingHeader ? 'pr-16 md:pr-5' : ''}`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 break-words">
               <p className="text-xs font-black uppercase tracking-wider text-fuchsia-400">{workout.routineName}</p>
