@@ -41,7 +41,7 @@
  * @property {string} sessionName
  * @property {string} [routineId]
  * @property {string} [sessionId]
- * @property {Array<{id: string, exercise: string, sets: WorkoutSet[], deletedSet?: {set: WorkoutSet, index: number}|null, templateExerciseId?: string, previousWeight?: number|null, notes?: string, moreWeightNextTime?: boolean, dismissMoreWeightReminder?: boolean|string[]}>} exercises
+ * @property {Array<{id: string, exercise: string, sets: WorkoutSet[], deletedSet?: {set: WorkoutSet, index: number, expiresAt?: number}|null, templateExerciseId?: string, previousWeight?: number|null, notes?: string, moreWeightNextTime?: boolean, dismissMoreWeightReminder?: boolean|string[]}>} exercises
  */
 
 /**

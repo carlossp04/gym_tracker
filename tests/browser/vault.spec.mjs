@@ -322,6 +322,40 @@ test('undo restores the original set and continuing focuses the first pending ro
   await expect(page.locator('[data-pending-set="true"]')).toHaveCount(0);
 });
 
+test('undo expires at the original deadline across navigation and reload', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.evaluate(([key, record]) => localStorage.setItem(key, record), [storageKey, fixture]);
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Repetir hoy').click();
+  const sets = page.getByRole('button', { name: /^Marcar serie/ });
+  const originalCount = await sets.count();
+  await button('Eliminar serie 2 de Sentadilla').click();
+  await expect(button('Deshacer')).toBeVisible();
+
+  await button('Bloquear').click();
+  await page.clock.fastForward(18_000);
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await button('Continuar entrenamiento').click();
+  await expect(button('Deshacer')).toBeVisible();
+  await button('Hoy').click();
+  await page.clock.fastForward(8_000);
+  await button('Continuar entrenamiento').click();
+  await expect(button('Deshacer')).toBeVisible();
+  await page.clock.fastForward(4_000);
+  await expect(button('Deshacer')).toHaveCount(0);
+  await expect(sets).toHaveCount(originalCount - 1);
+
+  await button('Bloquear').click();
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await button('Continuar entrenamiento').click();
+  await expect(button('Deshacer')).toHaveCount(0);
+});
+
 test('the summary compares with the immediately preceding workout on the same day', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(([key, record]) => localStorage.setItem(key, record), [storageKey, fixture]);

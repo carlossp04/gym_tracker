@@ -1,6 +1,6 @@
 import { inputToDisplayDate } from '../../lib/trainingDates.js';
 import { Check, ChevronDown, CircleStop, Dumbbell, PanelBottomClose, PanelBottomOpen, Pause, Pencil, Play, Plus, Save, Settings2, SkipForward, Timer, Trash2, X } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import useDismissibleDetails from '../../lib/useDismissibleDetails';
 import ConfirmationDialog from '../../components/ConfirmationDialog';
 import RestDurationControls from '../settings/RestDurationControls';
@@ -249,6 +249,23 @@ function RestTimer({ rest, onChange, compact }) {
   );
 }
 
+const undoWindowMs = 30_000;
+
+function useUndoAvailable(expiresAt) {
+  const subscribe = useCallback((notify) => {
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) return () => {};
+    const timeout = window.setTimeout(notify, remaining);
+    document.addEventListener('visibilitychange', notify);
+    return () => {
+      window.clearTimeout(timeout);
+      document.removeEventListener('visibilitychange', notify);
+    };
+  }, [expiresAt]);
+
+  return useSyncExternalStore(subscribe, () => Date.now() < expiresAt);
+}
+
 function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSet, onUpdateExercise, onRemove }) {
   const [draftName, setDraftName] = useState(null);
   const collapseKey = `gym-tracker.collapsed-exercise.${exercise.id}`;
@@ -261,6 +278,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
   }
 
   const { deletedSet } = exercise;
+  const canUndo = useUndoAvailable(deletedSet?.expiresAt ?? 0);
   const undoButton = useRef(null);
   const detailsId = useId();
   const dismissedReminderKeys = exercise.dismissMoreWeightReminder === true
@@ -310,18 +328,19 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
   };
 
   const visibleSets = [...exercise.sets];
-  if (deletedSet) visibleSets.splice(deletedSet.index, 0, deletedSet.set);
+  if (canUndo) visibleSets.splice(deletedSet.index, 0, deletedSet.set);
 
   const removeSet = (set) => {
     const removed = onUpdateExercise((current) => ({
       ...current,
-      deletedSet: { set, index: current.sets.findIndex((item) => item.id === set.id) },
+      deletedSet: { set, index: current.sets.findIndex((item) => item.id === set.id), expiresAt: Date.now() + undoWindowMs },
       sets: current.sets.filter((item) => item.id !== set.id).map(renumberSet),
     }));
     if (removed) requestAnimationFrame(() => undoButton.current?.focus({ preventScroll: true }));
   };
 
   const undoRemoveSet = (event) => {
+    if (Date.now() >= deletedSet.expiresAt) return;
     const restored = onUpdateExercise((current) => {
       const sets = [...current.sets];
       sets.splice(deletedSet.index, 0, deletedSet.set);
