@@ -74,7 +74,7 @@ export default function AiResumeTab({ processedData, availableUsers, userColors 
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-right-4 duration-500 space-y-6">
+    <div className="view-enter space-y-6">
       <div className="text-center space-y-2 mb-8">
         <h2 className="text-2xl font-black text-white flex items-center justify-center gap-3">
           <Bot className="text-amber-300" size={32} /> Exportar resumen para IA

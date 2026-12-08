@@ -26,7 +26,7 @@ export default function ExercisesTab({
   const isSimilaritySort = sortMode === SORT_BY_SIMILARITY;
 
   return (
-    <div className="animate-in fade-in slide-in-from-right-4 duration-500 space-y-6">
+    <div className="view-enter space-y-6">
       <div className="text-center space-y-2 mb-8">
         <h2 className="text-2xl font-black text-white flex items-center justify-center gap-3">
           <Database className="text-purple-500" size={32} /> {canEdit ? 'Gestión de Ejercicios' : 'Ejercicios'}
@@ -80,7 +80,7 @@ export default function ExercisesTab({
         </div>
       )}
       {canEdit && selectedForMerge.length > 1 && (
-        <div className="sticky top-20 z-30 flex justify-center mb-6 animate-in slide-in-from-top-4">
+        <div className="sticky top-20 z-30 flex justify-center mb-6 popover-enter">
           <button onClick={onOpenMergeModal} className="bg-purple-500 hover:bg-purple-400 text-white px-8 py-3 rounded-full font-bold shadow-xl shadow-purple-900/40 flex items-center gap-2 transform hover:scale-105 transition-all">
             <GitMerge size={20} /> Fusionar {selectedForMerge.length} seleccionados
           </button>

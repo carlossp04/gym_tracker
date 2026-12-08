@@ -34,7 +34,7 @@ export default function TrainingProfilePicker({ user, users, onUserChange, onCre
         </button>
       </div>
       {showCreateProfile && (
-        <form onSubmit={createProfile} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-3">
+        <form onSubmit={createProfile} className="popover-enter space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-3">
           <label className="grid gap-1 text-sm font-bold text-slate-300">
             Nombre del perfil
             <input autoFocus required value={newProfile} onChange={(event) => {

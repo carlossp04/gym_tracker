@@ -22,7 +22,7 @@ export default function ProgressTab({
   const weightModeLabel = weightMode === 'max' ? 'Máximo del día' : 'Media del día';
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
+    <div className="view-enter space-y-6">
       <div className="grid md:grid-cols-2 gap-4 max-w-3xl mx-auto">
         <SelectorBlock label="Selecciona Usuario" icon={Users}>
           <SearchableSelect

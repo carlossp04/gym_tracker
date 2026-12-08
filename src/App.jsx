@@ -103,6 +103,7 @@ export default function GymTracker() {
   const [activeTab, setActiveTab] = useState('today');
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const settingsReturnTab = useRef('today');
+  const resumeWorkoutRequested = useRef(false);
 
   const [aliases, setAliases] = useState({});
   const [selectedForMerge, setSelectedForMerge] = useState([]);
@@ -514,10 +515,11 @@ export default function GymTracker() {
   };
 
   const changeWorkout = (workout) => {
-    if (session?.conflict) return;
+    if (session?.conflict) return false;
     setActiveWorkout(workout);
     setSaveStatus('pending');
     setSaveMessage('Cambios pendientes de guardar…');
+    return true;
   };
 
   const appendTraining = async () => {
@@ -1150,7 +1152,10 @@ export default function GymTracker() {
             isSaving={saveStatus === 'saving'}
             routineId={uiDrafts.todayRoutineId ?? uiDrafts.routineSelection}
             onRoutineChange={(routineId) => changeDraft('todayRoutineId', routineId)}
-            onContinue={() => setActiveTab('training')}
+            onContinue={() => {
+              resumeWorkoutRequested.current = true;
+              setActiveTab('training');
+            }}
             onFreeSession={() => {
               changeDraft('inputMode', 'manual');
               setCompletedWorkout(null);
@@ -1196,6 +1201,7 @@ export default function GymTracker() {
           activeWorkout ? (
             <ActiveWorkoutPanel
               workout={activeWorkout}
+              resumeRequested={resumeWorkoutRequested}
               floatingHeader={floatingWorkoutHeader}
               toolbarCollapsed={workoutToolbarCollapsed}
               onToggleToolbar={() => setCollapsedWorkoutId((id) => id === activeWorkout.id ? null : activeWorkout.id)}

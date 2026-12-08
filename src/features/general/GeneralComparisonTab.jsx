@@ -10,7 +10,7 @@ export default function GeneralComparisonTab({
   userColors,
 }) {
   return (
-    <div className="animate-in fade-in slide-in-from-right-4 duration-500 space-y-6">
+    <div className="view-enter space-y-6">
       <div className="text-center space-y-2 mb-8">
         <h2 className="text-2xl font-black text-white flex items-center justify-center gap-3">
           <BarChart3 className="text-cyan-400" size={32} /> Comparativa General

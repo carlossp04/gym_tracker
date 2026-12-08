@@ -34,6 +34,7 @@ export default function SearchableSelect({
   return (
     <div className="relative w-full" ref={wrapperRef}>
       <button
+        aria-expanded={isOpen}
         onClick={() => {
           setIsOpen(!isOpen);
           if (isOpen) setSearchTerm('');
@@ -46,11 +47,11 @@ export default function SearchableSelect({
             {value || placeholder}
           </span>
         </div>
-        <ChevronDown size={16} className={`text-slate-500 transition-transform duration-200 ml-2 ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown size={16} className={`text-slate-500 motion-safe:transition-transform duration-200 ml-2 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {isOpen && (
-        <div className="absolute z-50 w-full mt-2 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-100 origin-top max-h-60 flex flex-col">
+        <div className="absolute z-50 w-full mt-2 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden popover-enter origin-top max-h-60 flex flex-col">
           <div className="p-2 border-b border-slate-800 sticky top-0 bg-slate-900 z-10">
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />

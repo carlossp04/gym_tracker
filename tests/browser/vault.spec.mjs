@@ -221,6 +221,65 @@ test('exercise cards collapse independently and highlight when all sets are comp
   await expect(markedRow).toHaveCSS('background-color', completedRowColor);
 });
 
+test('undo restores the original set and continuing focuses the first pending row on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey('fixture-password', salt);
+  const record = await encryptRecord(key, salt, {
+    uiDrafts: { restSeconds: 180 },
+    trainingText: '[04/10/26, 12:00] Ana: Sentadilla\n3 x 8 x 60\nRemo\n2 x 10 x 40',
+  }, 1);
+  await page.goto('/');
+  await page.evaluate(([name, value]) => localStorage.setItem(name, value), [storageKey, JSON.stringify(record)]);
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await page.getByRole('button', { name: 'Repetir hoy' }).click();
+
+  const squatWeight = (number) => page.getByLabel(`Peso serie ${number} de Sentadilla`);
+  const squatReps = page.getByLabel('Repeticiones serie 2 de Sentadilla');
+  const markSquat = (number) => page.getByRole('button', { name: `Marcar serie ${number} de Sentadilla` });
+  await squatWeight(2).fill('72.5');
+  await squatReps.fill('7');
+  await markSquat(2).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await page.getByRole('button', { name: 'Eliminar serie 2 de Sentadilla' }).click();
+  await expect(squatWeight(3)).toHaveCount(0);
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  await squatWeight(2).fill('65');
+  await page.getByRole('button', { name: 'Bloquear' }).click();
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await page.getByRole('button', { name: 'Continuar entrenamiento' }).click();
+  await expect(page.getByRole('group', { name: 'Serie 1 de Sentadilla', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Marcar serie 1 de Remo' }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(squatWeight(2)).toHaveValue('72.5');
+  await expect(squatReps).toHaveValue('7');
+  await expect(markSquat(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(squatWeight(3)).toHaveValue('65');
+  await expect(page.getByRole('timer')).toBeVisible();
+
+  await markSquat(1).click();
+  await markSquat(3).click();
+  await page.getByRole('button', { name: 'Hoy', exact: true }).click();
+  await page.getByRole('button', { name: 'Continuar entrenamiento' }).click();
+  const pending = page.getByRole('group', { name: 'Serie 2 de Remo', exact: true });
+  await expect(pending).toBeFocused();
+  await expect(pending).toBeInViewport({ ratio: 1 });
+  expect(await pending.evaluate((row) => {
+    const rect = row.getBoundingClientRect();
+    return row.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  })).toBe(true);
+  await pending.getByRole('spinbutton').first().fill('9');
+  await expect(pending.getByRole('spinbutton').first()).toBeFocused();
+  await pending.getByRole('button', { name: /Marcar/ }).click();
+  await page.getByRole('button', { name: 'Hoy', exact: true }).click();
+  await page.getByRole('button', { name: 'Continuar entrenamiento' }).click();
+  await expect(page.getByRole('button', { name: 'Finalizar', exact: true })).toBeEnabled();
+  await expect(page.locator('[data-pending-set="true"]')).toHaveCount(0);
+});
+
 test('the summary compares with the immediately preceding workout on the same day', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(([key, record]) => localStorage.setItem(key, record), [storageKey, fixture]);

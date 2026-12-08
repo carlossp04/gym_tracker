@@ -13,7 +13,7 @@ export default function SettingsTab({ restSeconds, onRestSecondsChange, notifica
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="view-enter mx-auto max-w-3xl space-y-5">
       <h2 className="text-2xl font-black text-white">Ajustes</h2>
 
       <section aria-labelledby="rest-settings-title" className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5">

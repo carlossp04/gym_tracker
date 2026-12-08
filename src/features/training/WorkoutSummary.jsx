@@ -86,7 +86,7 @@ export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress,
         {exercises.length > 0 && (
           <details className="group mt-2">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-emerald-300">
-              Ver comparación por ejercicio <ChevronDown size={16} className="shrink-0 group-open:rotate-180" aria-hidden="true" />
+              Ver comparación por ejercicio <ChevronDown size={16} className="shrink-0 motion-safe:transition-transform group-open:rotate-180" aria-hidden="true" />
             </summary>
             <ul className="divide-y divide-slate-800">
               {exercises.map((exercise) => (

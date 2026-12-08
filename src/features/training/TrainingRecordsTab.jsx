@@ -127,7 +127,7 @@ export default function TrainingRecordsTab({
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-right-4 duration-500 space-y-6">
+    <div className="view-enter space-y-6">
       <section className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
         <div className="p-5 border-b border-slate-800 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
@@ -332,7 +332,7 @@ export default function TrainingRecordsTab({
                   return (
                     <details key={exercise} className="group rounded-xl bg-slate-950">
                       <summary className="flex cursor-pointer list-none items-center gap-2 p-3">
-                        <ChevronDown size={16} className="shrink-0 text-slate-400 group-open:rotate-180" />
+                        <ChevronDown size={16} className="shrink-0 text-slate-400 motion-safe:transition-transform group-open:rotate-180" />
                         <span className="min-w-0 flex-1 break-words font-bold">{exercise}</span>
                         <span className="max-w-[50%] text-right text-xs text-slate-400">{exerciseSummary(entries)}</span>
                       </summary>

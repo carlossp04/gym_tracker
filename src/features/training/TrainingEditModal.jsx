@@ -25,7 +25,7 @@ export default function TrainingEditModal({
 
   return (
     <div className="fixed inset-0 bg-black/80 flex items-start sm:items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-700 p-4 sm:p-6 rounded-2xl w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto my-3 sm:my-0 shadow-2xl relative animate-in zoom-in-95 duration-200">
+      <div className="bg-slate-900 border border-slate-700 p-4 sm:p-6 rounded-2xl w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto my-3 sm:my-0 shadow-2xl relative dialog-enter">
         <button onClick={onCancel} className="absolute top-4 right-4 text-slate-500 hover:text-white"><XCircle size={24} /></button>
         <div className="flex items-center gap-3 mb-4 sm:mb-5 pr-8 text-emerald-400">
           <Save size={30} />

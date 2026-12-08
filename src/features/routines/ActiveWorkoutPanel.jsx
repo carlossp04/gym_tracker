@@ -1,16 +1,27 @@
 import { inputToDisplayDate } from '../../lib/trainingDates.js';
 import { Check, ChevronDown, CircleStop, Dumbbell, PanelBottomClose, PanelBottomOpen, Pause, Pencil, Play, Plus, Save, Settings2, SkipForward, Timer, Trash2, X } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import useDismissibleDetails from '../../lib/useDismissibleDetails';
 import ConfirmationDialog from '../../components/ConfirmationDialog';
 import RestDurationControls from '../settings/RestDurationControls';
 import { formatRestTime } from '../../lib/restTime';
 import { canCompleteSet, isValidSetReps, moreWeightReminderKey } from '../../lib/workoutFlow';
 
-export default function ActiveWorkoutPanel({ workout, floatingHeader, toolbarCollapsed, onToggleToolbar, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
+export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingHeader, toolbarCollapsed, onToggleToolbar, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
   const [showFinish, setShowFinish] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [showDiscard, setShowDiscard] = useState(false);
+  const exercisesRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!resumeRequested.current) return;
+    resumeRequested.current = false;
+    const row = exercisesRef.current.querySelector('[data-pending-set="true"]');
+    if (row) {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
+  }, [resumeRequested]);
+
   const toolbarId = useId();
   const toolbarToggleLabel = toolbarCollapsed ? 'Expandir barra de entrenamiento' : 'Colapsar barra de entrenamiento';
   const ToolbarToggleIcon = toolbarCollapsed ? PanelBottomOpen : PanelBottomClose;
@@ -41,16 +52,18 @@ export default function ActiveWorkoutPanel({ workout, floatingHeader, toolbarCol
     });
   };
 
-  const updateExercise = (exerciseId, updater) => {
-    onWorkoutChange({
-      ...workout,
-      exercises: workout.exercises.map((exercise) => exercise.id === exerciseId ? updater(exercise) : exercise),
-    });
+  const replaceExercises = (exercises) => {
+    const keepRest = rest && exercises.some((exercise) => exercise.sets.some((set) => set.id === rest.setId));
+    return onWorkoutChange({ ...workout, exercises, restTimer: keepRest ? rest : null });
   };
+
+  const updateExercise = (exerciseId, updater) => replaceExercises(
+    workout.exercises.map((exercise) => exercise.id === exerciseId ? updater(exercise) : exercise),
+  );
 
   const removeExercise = async (exercise) => {
     if (!await confirmDeletion({ title: `¿Omitir «${exercise.exercise}»?`, description: 'Se quitará el ejercicio y sus series de esta sesión.', confirmLabel: 'Omitir ejercicio' })) return;
-    onWorkoutChange({ ...workout, exercises: workout.exercises.filter((item) => item.id !== exercise.id) });
+    replaceExercises(workout.exercises.filter((item) => item.id !== exercise.id));
   };
 
   const confirmDiscard = async () => {
@@ -65,7 +78,7 @@ export default function ActiveWorkoutPanel({ workout, floatingHeader, toolbarCol
 
   return (
     <div className="space-y-5">
-      <section className="bg-slate-900 border border-slate-800 rounded-3xl shadow-xl">
+      <section className="view-enter bg-slate-900 border border-slate-800 rounded-3xl shadow-xl">
         <div className={`space-y-4 border-b border-slate-800 p-5 ${floatingHeader ? 'pr-16 md:pr-5' : ''}`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 break-words">
@@ -76,7 +89,7 @@ export default function ActiveWorkoutPanel({ workout, floatingHeader, toolbarCol
           </div>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-4">
+        <div ref={exercisesRef} className="p-4 sm:p-5 space-y-4">
           {workout.exercises.map((exercise, index) => {
             const reminderKey = moreWeightReminderKey(workout.user, exercise.exercise);
             return (
@@ -123,7 +136,7 @@ export default function ActiveWorkoutPanel({ workout, floatingHeader, toolbarCol
           {!toolbarCollapsed && (
             <div className="col-start-1 row-start-1 min-w-0">
               <p className="text-sm text-slate-300"><strong className="text-emerald-300">{completedSets}/{allSets.length}</strong> series completadas ({completion}%)</p>
-              <div className="mt-1 h-1.5 max-w-64 overflow-hidden rounded-full bg-slate-950"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${completion}%` }} /></div>
+              <div className="mt-1 h-1.5 max-w-64 overflow-hidden rounded-full bg-slate-950"><div className="h-full origin-left bg-emerald-500 motion-safe:transition-transform" style={{ transform: `scaleX(${completion / 100})` }} /></div>
             </div>
           )}
           <div className={toolbarCollapsed ? 'contents' : showRestRow ? 'col-span-4 row-start-2 flex min-w-0 items-center gap-2 border-t border-slate-800 pt-2' : 'col-start-2 row-start-1'}>
@@ -149,7 +162,7 @@ export default function ActiveWorkoutPanel({ workout, floatingHeader, toolbarCol
           <ToolbarToggleIcon size={20} aria-hidden="true" className={toolbarCollapsed && saveStatus === 'error' ? 'text-red-300' : undefined} />
         </button>
       </div>
-      {showFinish && <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="finish-title"><section className="bg-slate-900 border border-slate-700 rounded-3xl p-6 w-full max-w-md space-y-4"><h2 id="finish-title" className="text-xl font-black">Resumen de la sesión</h2><p className="text-slate-300">Se guardarán {completedSets} series completadas de {allSets.length}.</p>{allSets.length > completedSets && <p className="text-amber-300 text-sm">Quedan {allSets.length - completedSets} series pendientes. Puedes volver para completarlas o finalizar solo con las marcadas.</p>}<ul className="space-y-2 text-sm max-h-56 overflow-auto">{workout.exercises.map((exercise) => <li key={exercise.id} className="flex justify-between gap-3"><span>{exercise.exercise}</span><span className="whitespace-nowrap">{exercise.sets.filter((set) => set.completed).length}/{exercise.sets.length}</span></li>)}</ul><div className="flex gap-3"><button autoFocus type="button" disabled={saveStatus === 'saving'} onClick={() => setShowFinish(false)} className="flex-1 bg-slate-800 rounded-xl py-3 font-bold">Seguir entrenando</button><button type="button" disabled={saveStatus === 'saving'} onClick={async () => { if (await onFinish()) setShowFinish(false); }} className="flex-1 bg-emerald-500 text-slate-950 rounded-xl py-3 font-bold">Guardar y finalizar</button></div>{saveStatus === 'error' && <p role="alert" className="text-sm text-red-300">{saveMessage}</p>}</section></div>}
+      {showFinish && <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="finish-title"><section className="dialog-enter bg-slate-900 border border-slate-700 rounded-3xl p-6 w-full max-w-md space-y-4"><h2 id="finish-title" className="text-xl font-black">Resumen de la sesión</h2><p className="text-slate-300">Se guardarán {completedSets} series completadas de {allSets.length}.</p>{allSets.length > completedSets && <p className="text-amber-300 text-sm">Quedan {allSets.length - completedSets} series pendientes. Puedes volver para completarlas o finalizar solo con las marcadas.</p>}<ul className="space-y-2 text-sm max-h-56 overflow-auto">{workout.exercises.map((exercise) => <li key={exercise.id} className="flex justify-between gap-3"><span>{exercise.exercise}</span><span className="whitespace-nowrap">{exercise.sets.filter((set) => set.completed).length}/{exercise.sets.length}</span></li>)}</ul><div className="flex gap-3"><button autoFocus type="button" disabled={saveStatus === 'saving'} onClick={() => setShowFinish(false)} className="flex-1 bg-slate-800 rounded-xl py-3 font-bold">Seguir entrenando</button><button type="button" disabled={saveStatus === 'saving'} onClick={async () => { if (await onFinish()) setShowFinish(false); }} className="flex-1 bg-emerald-500 text-slate-950 rounded-xl py-3 font-bold">Guardar y finalizar</button></div>{saveStatus === 'error' && <p role="alert" className="text-sm text-red-300">{saveMessage}</p>}</section></div>}
     </div>
   );
 }
@@ -235,6 +248,8 @@ function RestTimer({ rest, onChange, compact }) {
 function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSet, onUpdateExercise, onRemove }) {
   const [draftName, setDraftName] = useState(null);
   const [expanded, setExpanded] = useState(true);
+  const { deletedSet } = exercise;
+  const undoButton = useRef(null);
   const detailsId = useId();
   const dismissedReminderKeys = exercise.dismissMoreWeightReminder === true
     ? [reminderKey]
@@ -282,13 +297,27 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
     }));
   };
 
-  const removeSet = (setId) => {
-    onUpdateExercise((current) => ({
+  const visibleSets = [...exercise.sets];
+  if (deletedSet) visibleSets.splice(deletedSet.index, 0, deletedSet.set);
+
+  const removeSet = (set) => {
+    const removed = onUpdateExercise((current) => ({
       ...current,
-      sets: current.sets
-        .filter((set) => set.id !== setId)
-        .map((set, setIndex) => ({ ...set, number: setIndex + 1 })),
+      deletedSet: { set, index: current.sets.findIndex((item) => item.id === set.id) },
+      sets: current.sets.filter((item) => item.id !== set.id).map(renumberSet),
     }));
+    if (removed) requestAnimationFrame(() => undoButton.current?.focus({ preventScroll: true }));
+  };
+
+  const undoRemoveSet = (event) => {
+    const restored = onUpdateExercise((current) => {
+      const sets = [...current.sets];
+      sets.splice(deletedSet.index, 0, deletedSet.set);
+      return { ...current, deletedSet: null, sets: sets.map(renumberSet) };
+    });
+    if (restored) {
+      event.currentTarget.parentElement.focus({ preventScroll: true });
+    }
   };
 
   return (
@@ -307,7 +336,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
               <span className="block break-words text-lg font-black text-white">{exercise.exercise}</span>
               <span className="block text-xs text-emerald-400">{completed}/{exercise.sets.length} series</span>
             </span>
-            <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-slate-400 ${expanded ? 'rotate-180' : ''}`} />
+            <ChevronDown size={18} aria-hidden="true" className={`motion-safe:transition-transform shrink-0 text-slate-400 ${expanded ? 'rotate-180' : ''}`} />
           </button>
         </h3>
         {expanded && (
@@ -348,16 +377,24 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
         )}
         <div>
           <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-2 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-400"><span>Serie</span><span>Reps</span><span>Peso kg</span><span className="text-center">Hecha</span></div>
-          {exercise.sets.map((set) => {
+          {visibleSets.map((set) => {
+            if (set === deletedSet?.set) {
+              return (
+                <div key={set.id} tabIndex={-1} className="flex items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 text-sm">
+                  <span role="status" className="text-slate-300">Serie {set.number} eliminada</span>
+                  <button type="button" ref={undoButton} onClick={undoRemoveSet} className="min-h-11 rounded-lg px-3 font-bold text-emerald-300 hover:bg-slate-800">Deshacer</button>
+                </div>
+              );
+            }
             const canComplete = canCompleteSet(set);
             const invalidReps = String(set.actualReps ?? '') !== '' && !isValidSetReps(set.actualReps);
             return (
-              <div key={set.id} className={`grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-x-2 gap-y-1 items-center px-3 py-3 border-t border-slate-800/70 ${set.completed && !allSetsCompleted ? 'bg-emerald-500/[0.06]' : ''}`}>
+              <div key={set.id} role="group" aria-label={`Serie ${set.number} de ${exercise.exercise}`} tabIndex={-1} data-pending-set={!set.completed} className={`focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-emerald-400 grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-x-2 gap-y-1 items-center px-3 py-3 border-t border-slate-800/70 ${set.completed && !allSetsCompleted ? 'bg-emerald-500/[0.06]' : ''}`}>
                 <span className="text-center font-black text-white">{set.number}</span>
                 <input aria-invalid={invalidReps} aria-describedby={`set-target-${set.id}`} aria-label={`Repeticiones serie ${set.number} de ${exercise.exercise}`} inputMode="numeric" type="number" min="1" step="1" value={set.actualReps} onChange={(event) => onUpdateSet(set.id, { actualReps: event.target.value })} className={`${setInputClasses} ${neutralInputColors}`} />
                 <input aria-label={`Peso serie ${set.number} de ${exercise.exercise}`} inputMode="decimal" type="number" min="0.1" step="0.1" value={set.weight} onChange={(event) => onUpdateSet(set.id, { weight: event.target.value })} className={`${setInputClasses} ${weightInputColors}`} />
-                <div className="flex justify-center"><button type="button" onClick={() => onUpdateSet(set.id, { completed: !set.completed }, Date.now())} disabled={!canComplete && !set.completed} aria-pressed={set.completed} className={`w-11 h-11 rounded-xl border flex items-center justify-center transition-all ${set.completed ? 'bg-emerald-500 border-emerald-400 text-slate-950' : canComplete ? 'bg-slate-900 border-slate-700 text-slate-500 hover:border-emerald-500' : 'bg-slate-900 border-slate-800 text-slate-700 opacity-40'}`} aria-label={`Marcar serie ${set.number} de ${exercise.exercise}`}><Check size={20} strokeWidth={3} /></button></div>
-                <button type="button" onClick={() => removeSet(set.id)} disabled={exercise.sets.length <= 1} aria-label={`Eliminar serie ${set.number} de ${exercise.exercise}`} className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:invisible"><Trash2 size={16} /></button>
+                <div className="flex justify-center"><button type="button" onClick={() => onUpdateSet(set.id, { completed: !set.completed }, Date.now())} disabled={!canComplete && !set.completed} aria-pressed={set.completed} className={`w-11 h-11 rounded-xl border flex items-center justify-center motion-safe:transition-colors ${set.completed ? 'bg-emerald-500 border-emerald-400 text-slate-950' : canComplete ? 'bg-slate-900 border-slate-700 text-slate-500 hover:border-emerald-500' : 'bg-slate-900 border-slate-800 text-slate-700 opacity-40'}`} aria-label={`Marcar serie ${set.number} de ${exercise.exercise}`}><Check size={20} strokeWidth={3} className={`set-check ${set.completed ? 'scale-100' : 'scale-75'}`} /></button></div>
+                <button type="button" onClick={() => removeSet(set)} disabled={exercise.sets.length <= 1} aria-label={`Eliminar serie ${set.number} de ${exercise.exercise}`} className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:invisible"><Trash2 size={16} /></button>
                 <span id={`set-target-${set.id}`} className={`col-start-2 row-start-2 text-[10px] ${invalidReps ? 'text-red-300' : 'text-slate-400'}`}>{invalidReps ? 'Reps sin decimales, mínimo 1' : `Objetivo: ${set.targetReps}`}</span>
               </div>
             );
@@ -366,7 +403,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
         <button type="button" onClick={addSet} className="w-full border-t border-slate-800 py-3 text-sm font-bold text-slate-500 hover:text-emerald-400 hover:bg-slate-900 flex items-center justify-center gap-2"><Plus size={15} /> Añadir serie</button>
         <details className="group border-t border-slate-800">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-bold text-slate-300">
-            Ajustar pendientes <ChevronDown size={16} className="group-open:rotate-180" />
+            Ajustar pendientes <ChevronDown size={16} className="motion-safe:transition-transform group-open:rotate-180" />
           </summary>
           <div className="grid gap-2 px-3 pb-3 sm:grid-cols-2">
             <PendingSetsField label="Reps" buttonLabel="Aplicar repeticiones a pendientes" min="1" step="1" inputMode="numeric" defaultValue={exercise.sets.find((set) => isValidSetReps(set.actualReps))?.actualReps ?? ''} onSubmit={(event) => applyToPending(event, 'actualReps')} />
@@ -383,6 +420,10 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
       </div>
     </article>
   );
+}
+
+function renumberSet(set, index) {
+  return { ...set, number: index + 1 };
 }
 
 function PendingSetsField({ label, inputColors = neutralInputColors, buttonLabel, min, step, inputMode, defaultValue, onSubmit }) {

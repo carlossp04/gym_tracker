@@ -88,7 +88,7 @@ export default function TrainingInputPanel({
 
   return (
     <div className="space-y-6">
-      <section className="bg-slate-900 border border-slate-800 rounded-3xl shadow-xl overflow-hidden">
+      <section className="view-enter bg-slate-900 border border-slate-800 rounded-3xl shadow-xl overflow-hidden">
         <div className="space-y-3 border-b border-slate-800 p-5">
           <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-2 rounded-lg pr-3 text-sm font-bold text-emerald-300 hover:text-emerald-200">
             <ArrowLeft size={17} /> Volver

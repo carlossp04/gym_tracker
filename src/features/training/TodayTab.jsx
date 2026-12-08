@@ -20,7 +20,7 @@ export default function TodayTab({
   );
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
+    <div className="view-enter mx-auto max-w-xl space-y-4">
       <header className="grid items-start gap-3 sm:grid-cols-[auto_minmax(0,22rem)] sm:justify-between">
         <h2 className="text-3xl font-black text-white sm:leading-[2.75rem]">Hoy</h2>
         <TrainingProfilePicker user={user} users={users} onUserChange={onUserChange} onCreateProfile={onCreateProfile} />
@@ -60,7 +60,7 @@ export default function TodayTab({
                           {exerciseCount} {exerciseCount === 1 ? 'ejercicio' : 'ejercicios'}{previous && ` · Última vez: ${previous.date}`}
                         </span>
                       </span>
-                      <ChevronDown size={18} className="shrink-0 text-slate-400 group-open:rotate-180" />
+                      <ChevronDown size={18} className="shrink-0 text-slate-400 motion-safe:transition-transform group-open:rotate-180" />
                     </summary>
                     <div className="space-y-3 border-t border-slate-800 p-3">
                       <ul className="divide-y divide-slate-800 text-sm text-slate-200">

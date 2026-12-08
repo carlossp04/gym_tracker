@@ -73,7 +73,7 @@ export default function RoutinesTab({ canEdit, routines, exerciseOptions, saveSt
   if (!canEdit) return <RoutineReadView routines={routines} />;
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-500">
+    <div className="space-y-6 view-enter">
       <h2 className="text-2xl font-black text-white">Rutinas</h2>
       {saveStatus === 'success' && saveMessage && <p className="text-sm text-emerald-300">{saveMessage}</p>}
 

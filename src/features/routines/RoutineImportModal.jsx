@@ -67,7 +67,7 @@ export default function RoutineImportModal({ existingRoutines, isSaving, onImpor
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="import-title">
-      <div className="w-full max-w-2xl mx-auto my-4 bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden">
+      <div className="dialog-enter w-full max-w-2xl mx-auto my-4 bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden">
         <header className="p-5 border-b border-slate-800 flex items-start justify-between gap-4">
           <div><h2 id="import-title" className="text-xl font-black text-white flex items-center gap-2"><Sparkles className="text-fuchsia-400" /> Importar rutina con IA</h2><p className="text-sm text-slate-400 mt-1">Paso {step} de 4 · {['Pegar rutina', 'Copiar instrucciones', 'Pegar respuesta', 'Revisar e importar'][step - 1]}</p></div>
           <button type="button" aria-label="Cerrar importador" onClick={onClose} className="p-2 text-slate-500 hover:text-white"><X size={22} /></button>
