@@ -7,7 +7,7 @@ import RestDurationControls from '../settings/RestDurationControls';
 import { formatRestTime } from '../../lib/restTime';
 import { canCompleteSet, isValidSetReps, moreWeightReminderKey } from '../../lib/workoutFlow';
 
-export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingHeader, toolbarCollapsed, onToggleToolbar, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
+export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingHeader, toolbarCollapsed, onToggleToolbar, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, saveLabel, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
   const [showFinish, setShowFinish] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [showDiscard, setShowDiscard] = useState(false);
@@ -89,7 +89,7 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
           </div>
         </div>
 
-        <div ref={exercisesRef} className="p-4 sm:p-5 space-y-4">
+        <div ref={exercisesRef} className="space-y-4 px-2 py-4 min-[400px]:px-4 sm:p-5">
           {workout.exercises.map((exercise, index) => {
             const reminderKey = moreWeightReminderKey(workout.user, exercise.exercise);
             return (
@@ -129,14 +129,13 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
         />
       )}
 
-      {!toolbarCollapsed && saveMessage && <p className={`text-sm rounded-xl border p-3 ${saveStatus === 'error' ? 'text-red-300 bg-red-500/10 border-red-500/30' : 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30'}`}>{saveMessage}</p>}
-
       <div className={`z-20 border border-slate-700 bg-slate-900/95 shadow-2xl backdrop-blur md:bottom-4 ${toolbarCollapsed ? 'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 rounded-full' : 'sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-1 rounded-2xl px-2 py-2 sm:gap-2 sm:px-3'}`}>
         <div id={toolbarId} className="contents">
           {!toolbarCollapsed && (
             <div className="col-start-1 row-start-1 min-w-0">
               <p className="text-sm text-slate-300"><strong className="text-emerald-300">{completedSets}/{allSets.length}</strong> series completadas ({completion}%)</p>
               <div className="mt-1 h-1.5 max-w-64 overflow-hidden rounded-full bg-slate-950"><div className="h-full origin-left bg-emerald-500 motion-safe:transition-transform" style={{ transform: `scaleX(${completion / 100})` }} /></div>
+              {saveStatus !== 'error' && <p role="status" className="mt-1 text-xs text-slate-400">{saveLabel}</p>}
             </div>
           )}
           <div className={toolbarCollapsed ? 'contents' : showRestRow ? 'col-span-4 row-start-2 flex min-w-0 items-center gap-2 border-t border-slate-800 pt-2' : 'col-start-2 row-start-1'}>
@@ -146,7 +145,12 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
           {!toolbarCollapsed && (
             <>
               <button type="button" onClick={() => setShowFinish(true)} disabled={completedSets === 0} className="col-start-3 row-start-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-2 py-2 text-sm font-black text-slate-950 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-600 sm:px-3"><CircleStop size={17} /> Finalizar</button>
-              {saveStatus === 'error' && <button type="button" onClick={onSaveProgress} className="col-span-4 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-800 px-3 font-bold text-white"><Save size={17} /> Reintentar guardado</button>}
+              {saveStatus === 'error' && (
+                <div className="col-span-4 flex items-center justify-between gap-2 border-t border-red-500/25 pt-1">
+                  <p role="alert" className="min-w-0 break-words text-xs text-red-300">{saveMessage || 'No se pudo guardar.'}</p>
+                  <button type="button" onClick={onSaveProgress} className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-bold text-red-200 hover:bg-red-500/10"><Save size={16} /> Reintentar</button>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -385,7 +389,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
           </div>
         )}
         <div>
-          <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-2 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-400"><span>Serie</span><span>Reps</span><span>Peso kg</span><span className="text-center">Hecha</span></div>
+          <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1.5fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-x-1 px-2 py-2 text-xs font-semibold text-slate-300 sm:gap-x-2 sm:px-3"><span className="text-center">Serie</span><span className="text-center">Reps</span><span className="text-center">Peso kg</span><span className="text-center">Hecha</span></div>
           {visibleSets.map((set) => {
             if (set === deletedSet?.set) {
               return (
@@ -398,13 +402,13 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
             const canComplete = canCompleteSet(set);
             const invalidReps = String(set.actualReps ?? '') !== '' && !isValidSetReps(set.actualReps);
             return (
-              <div key={set.id} role="group" aria-label={`Serie ${set.number} de ${exercise.exercise}`} tabIndex={-1} data-pending-set={!set.completed} className={`focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-emerald-400 grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-x-2 gap-y-1 items-center px-3 py-3 border-t border-slate-800/70 ${set.completed && !allSetsCompleted ? 'bg-emerald-500/[0.06]' : ''}`}>
-                <span className="text-center font-black text-white">{set.number}</span>
-                <input aria-invalid={invalidReps} aria-describedby={`set-target-${set.id}`} aria-label={`Repeticiones serie ${set.number} de ${exercise.exercise}`} inputMode="numeric" type="number" min="1" step="1" value={set.actualReps} onChange={(event) => onUpdateSet(set.id, { actualReps: event.target.value })} className={`${setInputClasses} ${neutralInputColors}`} />
-                <input aria-label={`Peso serie ${set.number} de ${exercise.exercise}`} inputMode="decimal" type="number" min="0.1" step="0.1" value={set.weight} onChange={(event) => onUpdateSet(set.id, { weight: event.target.value })} className={`${setInputClasses} ${weightInputColors}`} />
+              <div key={set.id} role="group" aria-label={`Serie ${set.number} de ${exercise.exercise}`} tabIndex={-1} data-pending-set={!set.completed} className={`focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-emerald-400 grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1.5fr)_2.75rem_2.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_4rem_2.75rem] gap-x-1 gap-y-1 items-center px-2 py-3 sm:gap-x-2 sm:px-3 border-t border-slate-800/70 ${set.completed && !allSetsCompleted ? 'bg-emerald-500/[0.06]' : ''}`}>
+                <span className="text-center font-black tabular-nums text-white">{set.number}</span>
+                <input aria-invalid={invalidReps} aria-describedby={`set-target-${set.id}`} aria-label={`Repeticiones serie ${set.number} de ${exercise.exercise}`} inputMode="numeric" type="number" min="1" step="1" value={set.actualReps} onChange={(event) => onUpdateSet(set.id, { actualReps: event.target.value })} className={`${numericSetInputClasses} ${neutralInputColors}`} />
+                <input aria-label={`Peso serie ${set.number} de ${exercise.exercise}`} inputMode="decimal" type="number" min="0.1" step="0.1" value={set.weight} onChange={(event) => onUpdateSet(set.id, { weight: event.target.value })} className={`${numericSetInputClasses} ${weightInputColors}`} />
                 <div className="flex justify-center"><button type="button" onClick={() => onUpdateSet(set.id, { completed: !set.completed }, Date.now())} disabled={!canComplete && !set.completed} aria-pressed={set.completed} className={`w-11 h-11 rounded-xl border flex items-center justify-center motion-safe:transition-colors ${set.completed ? 'bg-emerald-500 border-emerald-400 text-slate-950' : canComplete ? 'bg-slate-900 border-slate-700 text-slate-500 hover:border-emerald-500' : 'bg-slate-900 border-slate-800 text-slate-700 opacity-40'}`} aria-label={`Marcar serie ${set.number} de ${exercise.exercise}`}><Check size={20} strokeWidth={3} className={`set-check ${set.completed ? 'scale-100' : 'scale-75'}`} /></button></div>
                 <button type="button" onClick={() => removeSet(set)} disabled={exercise.sets.length <= 1} aria-label={`Eliminar serie ${set.number} de ${exercise.exercise}`} className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:invisible"><Trash2 size={16} /></button>
-                <span id={`set-target-${set.id}`} className={`col-start-2 row-start-2 text-[10px] ${invalidReps ? 'text-red-300' : 'text-slate-400'}`}>{invalidReps ? 'Reps sin decimales, mínimo 1' : `Objetivo: ${set.targetReps}`}</span>
+                <span id={`set-target-${set.id}`} className={`col-span-2 col-start-2 row-start-2 text-xs tabular-nums ${invalidReps ? 'text-red-300' : 'text-slate-400'}`}>{invalidReps ? 'Reps sin decimales, mínimo 1' : `Objetivo: ${set.targetReps}`}</span>
               </div>
             );
           })}
@@ -448,6 +452,8 @@ function PendingSetsField({ label, inputColors = neutralInputColors, buttonLabel
 }
 
 const setInputClasses = 'w-full min-w-0 h-11 border rounded-lg px-2 text-white focus:outline-none focus:border-emerald-500';
+
+const numericSetInputClasses = `${setInputClasses} text-center tabular-nums max-sm:px-1 max-sm:[appearance:textfield] max-sm:[&::-webkit-inner-spin-button]:appearance-none`;
 
 const neutralInputColors = 'bg-slate-900 border-slate-700';
 const weightInputColors = 'bg-emerald-500/10 border-emerald-500/25';

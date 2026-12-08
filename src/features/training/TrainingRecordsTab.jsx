@@ -59,6 +59,8 @@ export default function TrainingRecordsTab({
     [trainingEntries],
   );
   const groupedEntries = useMemo(() => groupEntriesByWorkout(filteredEntries), [filteredEntries]);
+  const sessionCount = groupedEntries.reduce((sum, group) => sum + new Set(group.entries.map((entry) => entry.workoutId)).size, 0);
+  const setCount = filteredEntries.reduce((sum, entry) => sum + entry.sets, 0);
   const filteredEntryIds = useMemo(() => new Set(filteredEntries.map((entry) => entry.id)), [filteredEntries]);
   const selectedEntryIdSet = useMemo(() => new Set(selectedEntryIds), [selectedEntryIds]);
   const selectedEntries = useMemo(
@@ -129,49 +131,41 @@ export default function TrainingRecordsTab({
   return (
     <div className="view-enter space-y-6">
       <section className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-        <div className="p-5 border-b border-slate-800 space-y-4">
+        <div className="space-y-3 border-b border-slate-800 p-4 sm:p-5">
           <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-white">{canEdit ? 'Registros editables' : 'Registros'}</h2>
-              <p className="text-sm text-slate-400 mt-1">
-                {canEdit ? 'Corrige usuario, fecha, ejercicio, series, reps o peso.' : 'Consulta y filtra entrenamientos guardados.'}
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 lg:flex-1">
+              <h2 className="text-lg font-bold text-white">Sesiones</h2>
+              <p className="text-sm tabular-nums text-slate-400">
+                {sessionCount} {sessionCount === 1 ? 'sesión' : 'sesiones'} · {setCount} {setCount === 1 ? 'serie' : 'series'}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {canEdit && selectedEntries.length > 0 && (
-                <>
-                  <span className="text-xs font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-3 py-1">
-                    {selectedEntries.length} seleccionados
-                    {hiddenSelectedCount > 0 && ` · ${hiddenSelectedCount} fuera de los filtros`}
-                  </span>
-                  <button
-                    onClick={openBulkEdit}
-                    className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-2"
-                  >
-                    <SquarePen size={14} /> Editar selección
-                  </button>
-                  <button
-                    onClick={deleteSelected}
-                    className="bg-red-500 hover:bg-red-400 text-white px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-2"
-                  >
-                    <Trash2 size={14} /> Eliminar selección
-                  </button>
-                  <button
-                    onClick={clearSelection}
-                    className="bg-slate-800 hover:bg-slate-700 text-slate-300 p-1.5 rounded-lg"
-                    title="Limpiar selección"
-                  >
-                    <X size={14} />
-                  </button>
-                </>
-              )}
-              <span className="text-xs font-mono text-slate-400 bg-slate-950 border border-slate-800 rounded-full px-3 py-1">
-                {filteredEntries.reduce((sum, entry) => sum + entry.sets, 0)} series · {filteredEntries.length} registros
-              </span>
-              <span className="text-xs font-mono text-cyan-300 bg-cyan-500/10 border border-cyan-500/20 rounded-full px-3 py-1">
-                {groupedEntries.length} sesiones
-              </span>
-            </div>
+            {canEdit && selectedEntries.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-3 py-1">
+                  {selectedEntries.length} seleccionados
+                  {hiddenSelectedCount > 0 && ` · ${hiddenSelectedCount} fuera de los filtros`}
+                </span>
+                <button
+                  onClick={openBulkEdit}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-2"
+                >
+                  <SquarePen size={14} /> Editar selección
+                </button>
+                <button
+                  onClick={deleteSelected}
+                  className="bg-red-500 hover:bg-red-400 text-white px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-2"
+                >
+                  <Trash2 size={14} /> Eliminar selección
+                </button>
+                <button
+                  onClick={clearSelection}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-300 p-1.5 rounded-lg"
+                  title="Limpiar selección"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 md:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_0.8fr_0.8fr_auto]">
@@ -302,11 +296,11 @@ export default function TrainingRecordsTab({
           </table>
           <div className="md:hidden divide-y divide-slate-800">
             {groupedEntries.map((group) => (
-              <section key={group.key} className="p-4 space-y-3">
+              <section key={group.key} className="space-y-3 p-4 first:bg-emerald-500/[0.04]">
                 <div className="flex items-center gap-3">
                   {canEdit && <WorkoutCheckbox group={group} entries={fullWorkoutEntries.get(group.key)} selectedIds={selectedEntryIdSet} onChange={setEntriesSelected} />}
                   <div className="min-w-0">
-                    <h3 className="break-words font-bold text-emerald-300">{group.dayLabel}</h3>
+                    <h3 className="break-words text-lg font-bold text-emerald-300">{group.dayLabel}</h3>
                     <p className="text-sm text-slate-400">{group.date} · {group.user} · {group.entries.reduce((sum, entry) => sum + entry.sets, 0)} series</p>
                   </div>
                 </div>

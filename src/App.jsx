@@ -1124,6 +1124,9 @@ export default function GymTracker() {
     setActiveTab('settings');
   }
 
+  const workoutToolbarVisible = activeTab === 'training' && Boolean(activeWorkout);
+  const savingChanges = saveStatus === 'saving' || session?.isDirty({ activeWorkout, uiDrafts });
+
   return (
     <div className={`flex min-h-screen flex-col bg-slate-950 font-sans text-slate-100 selection:bg-emerald-500/30 ${workoutToolbarCollapsed ? 'pb-[calc(3rem+env(safe-area-inset-bottom))] md:pb-12' : 'pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-4'}`}>
       <AppHeader
@@ -1211,6 +1214,7 @@ export default function GymTracker() {
               saveStatus={saveStatus}
               saveMessage={saveMessage}
               onWorkoutChange={changeWorkout}
+              saveLabel={savingChanges ? 'Guardando…' : isRemoteStorage ? 'Sincronizado' : 'Guardado'}
               onSaveProgress={saveActiveWorkout}
               onFinish={finishActiveWorkout}
               onCancel={cancelActiveWorkout}
@@ -1407,9 +1411,11 @@ export default function GymTracker() {
 
       </main>
       {confirmation && <ConfirmationDialog title={confirmation.title} description={confirmation.description} confirmLabel={confirmation.confirmLabel} onDismiss={() => closeConfirmation(false)} onConfirm={() => closeConfirmation(true)} />}
-      <footer className="mx-auto w-full max-w-6xl px-4 pb-2">
-        <div className="flex items-center justify-between gap-3 text-xs text-slate-400" role="status" aria-live="polite"><span>{saveStatus === 'error' ? 'Pendiente de sincronizar · revisa el aviso' : session?.isDirty({ activeWorkout, uiDrafts }) ? 'Guardando cambios…' : 'Guardado en este dispositivo' + (isRemoteStorage ? ' y sincronizado' : '')}</span>{saveStatus === 'error' && <button type="button" onClick={retry} className="text-emerald-300 font-bold">Reintentar</button>}</div>
-      </footer>
+      {!workoutToolbarVisible && (
+        <footer className="mx-auto w-full max-w-6xl px-4 pb-2">
+          <div className="flex items-center justify-between gap-3 text-xs text-slate-400" role="status" aria-live="polite"><span>{saveStatus === 'error' ? 'Pendiente de sincronizar · revisa el aviso' : savingChanges ? 'Guardando cambios…' : 'Guardado en este dispositivo' + (isRemoteStorage ? ' y sincronizado' : '')}</span>{saveStatus === 'error' && <button type="button" onClick={retry} className="text-emerald-300 font-bold">Reintentar</button>}</div>
+        </footer>
+      )}
     </div>
   );
 }
