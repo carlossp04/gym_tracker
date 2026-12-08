@@ -8,7 +8,9 @@ La sección Rutinas incluye un importador asistido por IA. La aplicación genera
 
 ## Uso cotidiano
 
-La aplicación se abre en **Hoy**, con acceso a registrar, iniciar o continuar una sesión. La navegación principal contiene Hoy, Rutinas, Historial y Progreso; en móvil permanece al pie de la pantalla. El calendario está dentro del historial y las comparativas dentro de progreso. Las copias de seguridad, la gestión de ejercicios y la exportación para IA están en Opciones.
+La aplicación se abre en **Hoy**, con acceso a registrar, iniciar o continuar una sesión. La navegación principal contiene Hoy, Rutinas, Historial y Progreso; en móvil permanece al pie de la pantalla. El calendario está dentro del historial y las comparativas dentro de progreso. El engranaje abre **Ajustes**, donde puedes configurar el descanso, gestionar ejercicios, exportar un resumen para IA y descargar o restaurar copias de seguridad.
+
+Activa la notificación de fin de descanso en **Ajustes** y concede permiso al navegador para recibir también el aviso del sistema. La preferencia se guarda en cada navegador. Mantén GymTracker abierto durante el descanso.
 
 Las series, los borradores de formularios y rutinas, y las preferencias se guardan automáticamente tras una breve pausa al editar. Los borradores forman parte del contenido cifrado. Espera a ver **Guardado** antes de cerrar; mientras hay cambios pendientes el navegador avisa al abandonar la página. Finalizar muestra una revisión y guarda únicamente las series completadas.
 
@@ -24,6 +26,8 @@ npm run dev
 ```
 
 Copia `.env.example` a `.env.local` para activar Supabase. Sin esas variables, la aplicación usa únicamente `localStorage`.
+
+`npm run dev:local` abre un espacio de pruebas en http://localhost:5174. Guarda los datos cifrados en ese navegador y desactiva Supabase aunque haya credenciales configuradas.
 
 ## Seguridad y almacenamiento remoto
 

@@ -86,9 +86,12 @@ export function parseWhatsAppChat(text) {
       sessionLink = null;
       try {
         const link = JSON.parse(line.slice(workoutSessionPrefix.length));
+        sessionLink = {};
         if (typeof link?.routineId === 'string' && link.routineId && typeof link.sessionId === 'string' && link.sessionId) {
-          sessionLink = { routineId: link.routineId, sessionId: link.sessionId };
+          sessionLink.routineId = link.routineId;
+          sessionLink.sessionId = link.sessionId;
         }
+        if (typeof link?.workoutId === 'string' && link.workoutId) sessionLink.workoutId = link.workoutId;
       } catch { /* Ignore malformed session metadata. */ }
       return;
     }

@@ -93,6 +93,34 @@ test('exercise cards collapse independently and highlight when all sets are comp
   await expect(markedRow).toHaveCSS('background-color', completedColor);
 });
 
+test('the summary compares with the immediately preceding workout on the same day', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(([key, record]) => localStorage.setItem(key, record), [storageKey, fixture]);
+  await page.reload();
+  await unlock(page, 'fixture-password');
+
+  const finish = async (weight) => {
+    await page.getByRole('button', { name: 'Repetir hoy' }).click();
+    await page.getByLabel('Peso serie 1 de Sentadilla', { exact: true }).fill(String(weight));
+    await page.getByRole('button', { name: 'Marcar serie 1 de Sentadilla', exact: true }).click();
+    await page.getByRole('button', { name: 'Finalizar', exact: true }).click();
+    await page.getByRole('button', { name: 'Guardar y finalizar' }).click();
+    await expect(page.getByText('Entrenamiento guardado', { exact: true })).toBeVisible();
+  };
+
+  await finish(60);
+  await page.getByRole('button', { name: 'Volver a Hoy' }).click();
+  await finish(80);
+  await page.getByRole('button', { name: 'Volver a Hoy' }).click();
+  await finish(100);
+
+  await expect(page.getByText(/\+25.*de volumen en 1 ejercicio comparable/)).toBeVisible();
+  await expect(page.getByText(/100 kg, frente a 80 kg la última vez/)).toBeVisible();
+  await expect(page.getByText(/mismo día/)).toBeVisible();
+  await page.getByText('Ver comparación por ejercicio', { exact: true }).click();
+  await expect(page.getByText(/Volumen de \d+ a \d+ kg · 1 → 1 series/)).toBeVisible();
+});
+
 test('a workout checkbox selects the whole dated session on desktop and mobile', async ({ page }) => {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await deriveKey('fixture-password', salt);
@@ -130,7 +158,8 @@ test('restore verifies the backup on the existing password screen before committ
   await expect(page.getByRole('heading', { name: 'Hoy' })).toBeVisible();
   const original = await page.evaluate((key) => localStorage.getItem(key), storageKey);
   page.on('dialog', (dialog) => dialog.accept());
-  await page.locator('input[type=file]').setInputFiles({
+  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await page.getByLabel('Restaurar copia de seguridad').setInputFiles({
     name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(fixture),
   });
   await page.locator('input[type=password]').fill('wrong-password');

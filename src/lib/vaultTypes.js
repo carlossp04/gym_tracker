@@ -11,6 +11,7 @@
  * @property {string} [user]
  * @property {string} [routineId]
  * @property {string} [sessionId]
+ * @property {string} [workoutId]
  */
 
 /**

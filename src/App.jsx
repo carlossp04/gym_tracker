@@ -1,5 +1,6 @@
 import { isValidTrainingDate, parseTrainingDate, inputToDisplayDate } from './lib/trainingDates.js';
 import { useVaultPersistence } from './lib/useVaultPersistence';
+import useRestNotifications from './lib/useRestNotifications';
 import { validateVaultPayload } from './lib/vaultPayload';
 import ConfirmationDialog from './components/ConfirmationDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -18,9 +19,12 @@ import TrainingEditModal from './features/training/TrainingEditModal';
 import TrainingInputPanel from './features/training/TrainingInputPanel';
 import TrainingRecordsTab from './features/training/TrainingRecordsTab';
 import TodayTab from './features/training/TodayTab';
+import WorkoutSummary from './features/training/WorkoutSummary';
 import { canCompleteSet, inspectTrainingImport, routineFromEntries, todayInputValue, updateMoreWeightReminders, workoutFromEntries } from './lib/workoutFlow';
+import { buildWorkoutSummary } from './lib/workoutSummary';
 import ActiveWorkoutPanel from './features/routines/ActiveWorkoutPanel';
 import RoutinesTab from './features/routines/RoutinesTab';
+import SettingsTab from './features/settings/SettingsTab';
 import {
   applyEntryEdits,
   applyExerciseAliases,
@@ -112,6 +116,7 @@ export default function GymTracker() {
   const [recordsFocus, setRecordsFocus] = useState(null);
   const [routines, setRoutines] = useState([]);
   const [activeWorkout, setActiveWorkout] = useState(null);
+  const restNotifications = useRestNotifications(activeWorkout?.restTimer?.endsAt);
   const [moreWeightReminders, setMoreWeightReminders] = useState({});
   const canEdit = true;
   const remoteUser = remoteSession?.user || null;
@@ -522,13 +527,15 @@ export default function GymTracker() {
   };
 
   const appendManualWorkout = async (workout) => {
-    const block = buildManualWorkoutText(workout);
+    const completed = { sessionName: workout.dayLabel, user: workout.user, date: workout.date };
+    const summary = buildWorkoutSummary(completed, workout.entries, trainingEntries, routines, aliases);
+    const block = buildManualWorkoutText({ ...workout, workoutId: crypto.randomUUID() });
     const saved = await appendTrainingBlock(
       block,
       'Entrenamiento guardado.',
       workout.entries.length,
     );
-    if (saved) setCompletedWorkout({ sessionName: workout.dayLabel, user: workout.user, date: workout.date, completedEntries: workout.entries });
+    if (saved) setCompletedWorkout({ ...completed, summary });
     return saved;
   };
 
@@ -692,8 +699,10 @@ export default function GymTracker() {
       dayLabel: activeWorkout.sessionName,
       routineId: activeWorkout.routineId,
       sessionId: activeWorkout.sessionId,
+      workoutId: activeWorkout.id,
       entries: completedEntries,
     });
+    const summary = buildWorkoutSummary(activeWorkout, completedEntries, trainingEntries, routines, aliases);
     const nextMoreWeightReminders = updateMoreWeightReminders(moreWeightReminders, activeWorkout, completedEntries);
     const wasSaved = await appendTrainingBlock(
       block,
@@ -701,7 +710,7 @@ export default function GymTracker() {
       completedEntries.length,
       { activeWorkout: null, moreWeightReminders: nextMoreWeightReminders },
     );
-    if (wasSaved) setCompletedWorkout({ ...activeWorkout, completedEntries });
+    if (wasSaved) setCompletedWorkout({ ...activeWorkout, summary });
     return wasSaved;
   };
 
@@ -1103,7 +1112,7 @@ export default function GymTracker() {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 pb-[calc(5rem+env(safe-area-inset-bottom))] font-sans text-slate-100 selection:bg-emerald-500/30 md:pb-4">
-      <AppHeader onReset={lockApp} onNavigate={setActiveTab} onExport={exportVault} onImport={importVault} />
+      <AppHeader onReset={lockApp} onOpenSettings={() => setActiveTab('settings')} isSettingsOpen={activeTab === 'settings'} />
 
       <main className="relative mx-auto mt-4 w-full max-w-6xl flex-1 space-y-6 p-4">
         <TabNav activeTab={activeTab} onTabChange={(tab) => { setActiveTab(tab); if (tab === 'records') { setRecordsFocus(null); setRecordsOrigin(null); } }} />
@@ -1145,6 +1154,25 @@ export default function GymTracker() {
           </div>
         )}
 
+        {restNotifications.showNotice && activeTab !== 'training' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-200">
+            <p role="status">Descanso terminado. Ya puedes empezar la siguiente serie.</p>
+            <button type="button" onClick={restNotifications.dismissNotice} className="min-h-11 px-2 font-bold">Cerrar aviso</button>
+          </div>
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsTab
+            restSeconds={uiDrafts.restSeconds ?? 0}
+            onRestSecondsChange={(seconds) => changeDraft('restSeconds', seconds)}
+            notificationsEnabled={restNotifications.enabled}
+            onNotificationsChange={restNotifications.changeEnabled}
+            onNavigate={setActiveTab}
+            onExport={exportVault}
+            onImport={importVault}
+          />
+        )}
+
         {activeTab === 'training' && canEdit && (
           activeWorkout ? (
             <ActiveWorkoutPanel
@@ -1161,9 +1189,12 @@ export default function GymTracker() {
               confirmDeletion={confirmDeletion}
             />
           ) : completedWorkout ? (
-            <section className="rounded-3xl p-6 bg-slate-900 border border-emerald-500/30 space-y-4"><p className="text-emerald-300 font-bold">Entrenamiento guardado</p><h2 className="text-2xl font-black">{completedWorkout.sessionName}</h2><p className="text-slate-300">{completedWorkout.completedEntries.reduce((sum, entry) => sum + entry.sets, 0)} series · {new Set(completedWorkout.completedEntries.map((entry) => entry.exercise)).size} ejercicios</p><div className="flex flex-wrap gap-3"><button type="button" onClick={() => {
-              openRecordsWorkout({ user: completedWorkout.user, date: inputToDisplayDate(completedWorkout.date), dayLabel: completedWorkout.sessionName });
-            }} className="px-4 py-3 rounded-xl bg-emerald-500 text-slate-950 font-bold">Ver detalle</button><button type="button" onClick={() => { handleUserChange(completedWorkout.user); setActiveTab('progress'); }} className="px-4 py-3 rounded-xl bg-slate-800 font-bold">Ver progreso</button><button type="button" onClick={() => setActiveTab('today')} className="px-4 py-3 text-slate-300">Volver a Hoy</button></div></section>
+            <WorkoutSummary
+              workout={completedWorkout}
+              onOpenDetails={() => openRecordsWorkout({ user: completedWorkout.user, date: inputToDisplayDate(completedWorkout.date), dayLabel: completedWorkout.sessionName })}
+              onOpenProgress={() => { handleUserChange(completedWorkout.user); setActiveTab('progress'); }}
+              onBack={() => setActiveTab('today')}
+            />
           ) : (
             <TrainingInputPanel
               drafts={uiDrafts}
@@ -1384,13 +1415,13 @@ function getRememberedKeyId(vaultId, remoteUserId) {
   return remoteUserId ? `${remoteUserId}:${vaultId}` : vaultId;
 }
 
-function buildManualWorkoutText({ user, date, dayLabel, entries, routineId, sessionId }) {
+function buildManualWorkoutText({ user, date, dayLabel, entries, routineId, sessionId, workoutId }) {
   const chatDate = inputToDisplayDate(date);
   const timestamp = '12:00';
   const prefix = `[${chatDate}, ${timestamp}] ${user}:`;
   const lines = [`${prefix} ### ${dayLabel || 'Entrenamiento manual'} ###`];
-  if (routineId && sessionId) {
-    lines.push(`${prefix} ${workoutSessionPrefix} ${JSON.stringify({ routineId, sessionId })}`);
+  if (workoutId || (routineId && sessionId)) {
+    lines.push(`${prefix} ${workoutSessionPrefix} ${JSON.stringify({ routineId, sessionId, workoutId })}`);
   }
 
   entries.forEach((entry) => {

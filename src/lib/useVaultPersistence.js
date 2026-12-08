@@ -16,7 +16,7 @@ export function useVaultPersistence(activeWorkout, uiDrafts, setStatus, setMessa
       } catch (error) {
         setStatus('error');
         setMessage(error.code === 'VAULT_CONFLICT'
-          ? 'Otra versión cambió. Descarga una copia desde Opciones.'
+          ? 'Otra versión cambió. Descarga una copia desde Ajustes.'
           : `${error.message || 'No se pudo guardar.'} ${error.pendingSaved ? 'Los cambios pendientes se conservan cifrados en este dispositivo.' : 'Mantén esta pestaña abierta y reintenta.'}`);
         throw error;
       }

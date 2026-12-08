@@ -3,6 +3,7 @@ import { Check, ChevronDown, CircleStop, Dumbbell, Pause, Pencil, Play, Plus, Sa
 import { useEffect, useId, useState } from 'react';
 import useDismissibleDetails from '../../lib/useDismissibleDetails';
 import ConfirmationDialog from '../../components/ConfirmationDialog';
+import RestDurationControls from '../settings/RestDurationControls';
 import { canCompleteSet, isValidSetReps, moreWeightReminderKey } from '../../lib/workoutFlow';
 
 export default function ActiveWorkoutPanel({ workout, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
@@ -128,27 +129,14 @@ export default function ActiveWorkoutPanel({ workout, moreWeightReminders, restS
   );
 }
 
-const restPresets = [[30, '30 s'], [60, '1 min'], [90, '1:30'], [120, '2 min'], [180, '3 min']];
-const restOptionClasses = 'min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-1 text-xs font-bold text-slate-200 hover:bg-slate-800 aria-pressed:border-emerald-500/40 aria-pressed:bg-emerald-500/15 aria-pressed:text-emerald-200';
-const restInputClasses = 'min-h-11 w-full min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-2 text-slate-100';
-
 function formatRestTime(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 function RestSettings({ restSeconds, onRestSecondsChange, hasTimer, iconOnly }) {
   const settingsRef = useDismissibleDetails();
-  const [isCustomRest, setIsCustomRest] = useState(() => restSeconds > 0 && !restPresets.some(([seconds]) => seconds === restSeconds));
   const compact = hasTimer || iconOnly;
   const RestIcon = hasTimer ? Settings2 : Timer;
-
-  const saveCustomRest = (event) => {
-    event.preventDefault();
-    const { minutes, seconds } = event.currentTarget.elements;
-    if (!minutes.checkValidity() || !seconds.checkValidity()) return;
-    onRestSecondsChange(minutes.valueAsNumber * 60 + seconds.valueAsNumber);
-    event.currentTarget.closest('details').open = false;
-  };
 
   return (
     <details ref={settingsRef} className={`${iconOnly ? '' : 'relative'} ${compact ? 'shrink-0' : 'min-w-0 flex-1'}`}>
@@ -161,34 +149,13 @@ function RestSettings({ restSeconds, onRestSecondsChange, hasTimer, iconOnly }) 
       </summary>
       <div className="absolute bottom-full right-0 z-10 mb-2 max-h-[45dvh] w-56 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950 p-1 shadow-lg">
         <p className="px-3 pt-2 text-xs text-slate-400">Se aplica al marcar la próxima serie.</p>
-        <div role="group" aria-label="Duración del descanso automático" className="grid grid-cols-3 gap-1.5 px-3 py-2">
-          {restPresets.map(([seconds, label]) => (
-            <button key={seconds} type="button" aria-pressed={!isCustomRest && restSeconds === seconds} onClick={(event) => {
-              setIsCustomRest(false);
-              onRestSecondsChange(seconds);
-              event.currentTarget.closest('details').open = false;
-            }} className={restOptionClasses}>{label}</button>
-          ))}
-          <button type="button" aria-pressed={!isCustomRest && restSeconds === 0} onClick={(event) => {
-            setIsCustomRest(false);
-            onRestSecondsChange(0);
-            event.currentTarget.closest('details').open = false;
-          }} className={restOptionClasses}>Apagar</button>
-          <button type="button" aria-expanded={isCustomRest} onClick={() => setIsCustomRest((open) => !open)} className={`col-span-3 ${restOptionClasses}`}>Personalizado</button>
-        </div>
-        {isCustomRest && (
-          <form onSubmit={saveCustomRest} className="grid grid-cols-2 gap-2 px-3 pb-2 text-sm text-slate-300">
-            <label className="grid gap-1">
-              Minutos
-              <input type="number" name="minutes" inputMode="numeric" min="0" max="59" step="1" required defaultValue={Math.floor(restSeconds / 60)} className={restInputClasses} />
-            </label>
-            <label className="grid gap-1">
-              Segundos
-              <input type="number" name="seconds" inputMode="numeric" min="0" max="59" step="1" required defaultValue={restSeconds % 60} className={restInputClasses} />
-            </label>
-            <button type="submit" className="col-span-2 min-h-11 rounded-lg bg-slate-800 px-3 font-bold text-emerald-300">Guardar duración</button>
-          </form>
-        )}
+        <RestDurationControls
+          restSeconds={restSeconds}
+          onRestSecondsChange={(seconds) => {
+            onRestSecondsChange(seconds);
+            settingsRef.current.open = false;
+          }}
+        />
       </div>
     </details>
   );

@@ -7,8 +7,9 @@ const VAULT_ID_KEY = 'gym-tracker.last-vault-id.v1';
 const REMEMBERED_KEYS_DB = 'gym-tracker.remembered-keys.v1';
 const REMEMBERED_KEYS_STORE = 'vault-keys';
 const DEFAULT_VAULT_ID = 'entrenamientos';
-const supabaseUrl = typeof window === 'undefined' ? undefined : import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = typeof window === 'undefined' ? undefined : import.meta.env.VITE_SUPABASE_ANON_KEY;
+const canUseRemoteStorage = typeof window !== 'undefined' && import.meta.env.MODE !== 'local-testing';
+const supabaseUrl = canUseRemoteStorage ? import.meta.env.VITE_SUPABASE_URL : undefined;
+const supabaseAnonKey = canUseRemoteStorage ? import.meta.env.VITE_SUPABASE_ANON_KEY : undefined;
 const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 // Keep the salt bound to the key even if another tab opens a different vault.
 const keySalts = new WeakMap();
