@@ -100,6 +100,7 @@ export default function GymTracker() {
   const [selectedExercise, setSelectedExercise] = useState('');
   const [progressWeightMode, setProgressWeightMode] = useState('average');
   const [activeTab, setActiveTab] = useState('today');
+  const settingsReturnTab = useRef('today');
 
   const [aliases, setAliases] = useState({});
   const [selectedForMerge, setSelectedForMerge] = useState([]);
@@ -116,9 +117,11 @@ export default function GymTracker() {
   const [recordsFocus, setRecordsFocus] = useState(null);
   const [routines, setRoutines] = useState([]);
   const [activeWorkout, setActiveWorkout] = useState(null);
+  const [collapsedWorkoutId, setCollapsedWorkoutId] = useState(null);
   const restNotifications = useRestNotifications(activeWorkout?.restTimer?.endsAt);
   const [moreWeightReminders, setMoreWeightReminders] = useState({});
   const canEdit = true;
+  const workoutToolbarCollapsed = activeTab === 'training' && Boolean(activeWorkout) && collapsedWorkoutId === activeWorkout.id;
   const remoteUser = remoteSession?.user || null;
   const remoteUserId = remoteUser?.id;
 
@@ -208,6 +211,7 @@ export default function GymTracker() {
     setDeletedEntryIds({});
     setRoutines([]);
     setActiveWorkout(null);
+    setCollapsedWorkoutId(null);
     setSelectedForMerge([]);
     setNewTrainingText('');
     setEditingEntry(null);
@@ -1110,12 +1114,21 @@ export default function GymTracker() {
     );
   }
 
+  function toggleSettings() {
+    if (activeTab === 'settings') {
+      setActiveTab(settingsReturnTab.current);
+      return;
+    }
+    settingsReturnTab.current = activeTab;
+    setActiveTab('settings');
+  }
+
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 pb-[calc(5rem+env(safe-area-inset-bottom))] font-sans text-slate-100 selection:bg-emerald-500/30 md:pb-4">
-      <AppHeader onReset={lockApp} onOpenSettings={() => setActiveTab('settings')} isSettingsOpen={activeTab === 'settings'} />
+    <div className={`flex min-h-screen flex-col bg-slate-950 font-sans text-slate-100 selection:bg-emerald-500/30 ${workoutToolbarCollapsed ? 'pb-[calc(3rem+env(safe-area-inset-bottom))] md:pb-12' : 'pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-4'}`}>
+      <AppHeader onReset={lockApp} onToggleSettings={toggleSettings} isSettingsOpen={activeTab === 'settings'} />
 
       <main className="relative mx-auto mt-4 w-full max-w-6xl flex-1 space-y-6 p-4">
-        <TabNav activeTab={activeTab} onTabChange={(tab) => { setActiveTab(tab); if (tab === 'records') { setRecordsFocus(null); setRecordsOrigin(null); } }} />
+        <TabNav activeTab={activeTab} hideOnMobile={workoutToolbarCollapsed} onTabChange={(tab) => { setActiveTab(tab); if (tab === 'records') { setRecordsFocus(null); setRecordsOrigin(null); } }} />
 
         {session?.conflict && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3"><p className="text-sm text-amber-200">Hay dos versiones de tus datos. Conservamos tus cambios locales cifrados y hemos detenido la edición para evitar sobrescribir la versión guardada.</p><button type="button" onClick={async () => { await exportVault(); await discardPendingVault(vaultId); await lockApp(); }} className="rounded-xl bg-slate-800 px-4 py-3 text-sm font-bold">Descargar mis cambios y volver a abrir</button></div>}
 
@@ -1177,6 +1190,8 @@ export default function GymTracker() {
           activeWorkout ? (
             <ActiveWorkoutPanel
               workout={activeWorkout}
+              toolbarCollapsed={workoutToolbarCollapsed}
+              onToggleToolbar={() => setCollapsedWorkoutId((id) => id === activeWorkout.id ? null : activeWorkout.id)}
               moreWeightReminders={moreWeightReminders}
               restSeconds={uiDrafts.restSeconds ?? 0}
               onRestSecondsChange={(seconds) => changeDraft('restSeconds', seconds)}

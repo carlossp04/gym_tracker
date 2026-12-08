@@ -36,7 +36,7 @@ test('rest alerts follow the timer across tabs and respect the browser preferenc
   await expect(notificationSwitch).not.toBeChecked();
   await notificationLabel.click();
   await expect(notificationSwitch).toBeChecked();
-  await page.getByRole('button', { name: '30 s', exact: true }).click();
+  await page.getByRole('button', { name: '00:30', exact: true }).click();
   await page.getByRole('button', { name: 'Hoy', exact: true }).click();
   await page.getByRole('button', { name: 'Repetir hoy' }).click();
 
@@ -73,7 +73,7 @@ test('rest alerts follow the timer across tabs and respect the browser preferenc
   await unlock(page);
   await openSettings(page);
   await expect(notificationSwitch).toBeChecked();
-  await expect(page.getByRole('button', { name: '30 s', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '00:30', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('button', { name: 'Hoy', exact: true }).click();
   await page.getByRole('button', { name: 'Continuar entrenamiento' }).click();

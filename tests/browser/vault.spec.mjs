@@ -36,6 +36,80 @@ test('immediate lock retains a set edit and finishing survives reopening', async
   await expect(page.getByLabel(/Peso serie/)).toHaveCount(1);
 });
 
+test('collapsing the workout controls hides mobile navigation and keeps the rest timer running', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.clock.install();
+  await page.goto('/');
+  await page.evaluate(([key, record]) => localStorage.setItem(key, record), [storageKey, fixture]);
+  await page.reload();
+  await unlock(page, 'fixture-password');
+
+  const settings = page.getByRole('button', { name: 'Ajustes', exact: true });
+  const lock = page.getByRole('button', { name: 'Bloquear', exact: true });
+  const discard = page.getByRole('button', { name: 'Descartar sesión', exact: true });
+  const navigation = page.getByRole('navigation', { name: 'Navegación principal' });
+  await settings.click();
+  await expect(page.getByRole('group', { name: 'Duración del descanso automático' }).getByRole('button', { name: /^\d{2}:\d{2}$/ })).toHaveText(['00:30', '01:00', '01:30', '02:00', '03:00']);
+  await page.getByRole('button', { name: '00:30', exact: true }).click();
+  await expect(settings).toHaveAttribute('aria-expanded', 'true');
+  await settings.click();
+  await expect(settings).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('heading', { name: 'Hoy' })).toBeVisible();
+  await page.getByRole('button', { name: 'Repetir hoy' }).click();
+  await page.getByRole('button', { name: 'Marcar serie 1 de Sentadilla' }).click();
+  await expect(page.getByRole('timer')).toHaveText(/^00:\d{2}$/);
+
+  const collapseTop = page.getByRole('button', { name: 'Colapsar barra superior' });
+  const expandTop = page.getByRole('button', { name: 'Expandir barra superior' });
+  const collapseWorkout = page.getByRole('button', { name: 'Colapsar barra de entrenamiento' });
+  const expandWorkout = page.getByRole('button', { name: 'Expandir barra de entrenamiento' });
+  const finish = page.getByRole('button', { name: 'Finalizar', exact: true });
+
+  await collapseTop.focus();
+  await collapseTop.press('Enter');
+  await expect(expandTop).toBeFocused();
+  await expect(expandTop).toHaveAttribute('aria-expanded', 'false');
+  await expect(settings).toBeHidden();
+  await expect(lock).toBeHidden();
+  await expect(finish).toBeVisible();
+  await expect(discard).toBeVisible();
+  await expect(navigation).toBeVisible();
+
+  await collapseWorkout.focus();
+  await collapseWorkout.press('Enter');
+  await expect(expandWorkout).toBeFocused();
+  await expect(expandWorkout).toHaveAttribute('aria-expanded', 'false');
+  await expect(finish).toBeHidden();
+  await expect(discard).toBeHidden();
+  await expect(navigation).toBeHidden();
+  await expect(page.getByRole('timer')).toBeHidden();
+  await expect(expandTop).toBeInViewport();
+  await expect(expandWorkout).toBeInViewport();
+  const workoutButton = await expandWorkout.boundingBox();
+  expect(workoutButton.y + workoutButton.height).toBeGreaterThan(560);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.clock.fastForward(31_000);
+  await expect(page.getByRole('status').filter({ hasText: 'Descanso terminado' })).toHaveCount(1);
+
+  await expandTop.click();
+  await settings.click();
+  await expect(page.getByRole('heading', { name: 'Ajustes' })).toBeVisible();
+  await expect(navigation).toBeVisible();
+  await settings.click();
+  await expect(expandWorkout).toBeVisible();
+  await expect(navigation).toBeHidden();
+
+  await expandWorkout.press('Enter');
+  await expect(collapseWorkout).toBeFocused();
+  await expect(page.getByText('Descanso terminado', { exact: true })).toBeVisible();
+  await expect(finish).toBeEnabled();
+  await expect(discard).toBeVisible();
+  await expect(navigation).toBeVisible();
+  await expect(settings).toBeVisible();
+  await expect(lock).toBeVisible();
+});
+
 test('exercise cards collapse independently and highlight when all sets are complete', async ({ page }) => {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await deriveKey('fixture-password', salt);
@@ -72,25 +146,26 @@ test('exercise cards collapse independently and highlight when all sets are comp
   const header = card.locator(':scope > div').first();
   const details = card.locator(':scope > div').nth(1);
   const markedRow = weight.locator('..');
-  const completedColor = 'rgba(16, 185, 129, 0.06)';
+  const completedRowColor = 'rgba(16, 185, 129, 0.06)';
+  const completedExerciseColor = 'rgba(16, 185, 129, 0.12)';
   const transparent = 'rgba(0, 0, 0, 0)';
-  await expect(markedRow).toHaveCSS('background-color', completedColor);
+  await expect(markedRow).toHaveCSS('background-color', completedRowColor);
   await expect(header).toHaveCSS('background-color', transparent);
 
   const lastSet = page.getByRole('button', { name: 'Marcar serie 2 de Sentadilla' });
   await lastSet.click();
-  await expect(header).toHaveCSS('background-color', completedColor);
-  await expect(details).toHaveCSS('background-color', completedColor);
+  await expect(header).toHaveCSS('background-color', completedExerciseColor);
+  await expect(details).toHaveCSS('background-color', completedExerciseColor);
   await expect(markedRow).toHaveCSS('background-color', transparent);
   await toggle.click();
   await expect(details).toBeHidden();
-  await expect(header).toHaveCSS('background-color', completedColor);
+  await expect(header).toHaveCSS('background-color', completedExerciseColor);
 
   await toggle.click();
   await lastSet.click();
   await expect(header).toHaveCSS('background-color', transparent);
   await expect(details).toHaveCSS('background-color', transparent);
-  await expect(markedRow).toHaveCSS('background-color', completedColor);
+  await expect(markedRow).toHaveCSS('background-color', completedRowColor);
 });
 
 test('the summary compares with the immediately preceding workout on the same day', async ({ page }) => {

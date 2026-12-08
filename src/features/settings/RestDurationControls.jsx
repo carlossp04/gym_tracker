@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { formatRestTime } from '../../lib/restTime';
 
-const restPresets = [[30, '30 s'], [60, '1 min'], [90, '1:30'], [120, '2 min'], [180, '3 min']];
+const restPresets = [30, 60, 90, 120, 180];
 const restOptionClasses = 'min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-1 text-xs font-bold text-slate-200 hover:bg-slate-800 aria-pressed:border-emerald-500/40 aria-pressed:bg-emerald-500/15 aria-pressed:text-emerald-200';
 const restInputClasses = 'min-h-11 w-full min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-2 text-slate-100';
 
 export default function RestDurationControls({ restSeconds, onRestSecondsChange }) {
-  const [isCustomRest, setIsCustomRest] = useState(() => restSeconds > 0 && !restPresets.some(([seconds]) => seconds === restSeconds));
+  const [isCustomRest, setIsCustomRest] = useState(() => restSeconds > 0 && !restPresets.includes(restSeconds));
 
   function selectPreset(seconds) {
     setIsCustomRest(false);
@@ -22,8 +23,8 @@ export default function RestDurationControls({ restSeconds, onRestSecondsChange 
   return (
     <>
       <div role="group" aria-label="Duración del descanso automático" className="grid grid-cols-3 gap-1.5 px-3 py-2">
-        {restPresets.map(([seconds, label]) => (
-          <button key={seconds} type="button" aria-pressed={!isCustomRest && restSeconds === seconds} onClick={() => selectPreset(seconds)} className={restOptionClasses}>{label}</button>
+        {restPresets.map((seconds) => (
+          <button key={seconds} type="button" aria-pressed={!isCustomRest && restSeconds === seconds} onClick={() => selectPreset(seconds)} className={`${restOptionClasses} tabular-nums`}>{formatRestTime(seconds)}</button>
         ))}
         <button type="button" aria-pressed={!isCustomRest && restSeconds === 0} onClick={() => selectPreset(0)} className={restOptionClasses}>Apagar</button>
         <button type="button" aria-expanded={isCustomRest} onClick={() => setIsCustomRest((open) => !open)} className={`col-span-3 ${restOptionClasses}`}>Personalizado</button>

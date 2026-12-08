@@ -1,15 +1,19 @@
 import { inputToDisplayDate } from '../../lib/trainingDates.js';
-import { Check, ChevronDown, CircleStop, Dumbbell, Pause, Pencil, Play, Plus, Save, Settings2, SkipForward, Timer, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, CircleStop, Dumbbell, PanelBottomClose, PanelBottomOpen, Pause, Pencil, Play, Plus, Save, Settings2, SkipForward, Timer, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import useDismissibleDetails from '../../lib/useDismissibleDetails';
 import ConfirmationDialog from '../../components/ConfirmationDialog';
 import RestDurationControls from '../settings/RestDurationControls';
+import { formatRestTime } from '../../lib/restTime';
 import { canCompleteSet, isValidSetReps, moreWeightReminderKey } from '../../lib/workoutFlow';
 
-export default function ActiveWorkoutPanel({ workout, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
+export default function ActiveWorkoutPanel({ workout, toolbarCollapsed, onToggleToolbar, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
   const [showFinish, setShowFinish] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [showDiscard, setShowDiscard] = useState(false);
+  const toolbarId = useId();
+  const toolbarToggleLabel = toolbarCollapsed ? 'Expandir barra de entrenamiento' : 'Colapsar barra de entrenamiento';
+  const ToolbarToggleIcon = toolbarCollapsed ? PanelBottomOpen : PanelBottomClose;
   const allSets = workout.exercises.flatMap((exercise) => exercise.sets);
   const completedSets = allSets.filter((set) => set.completed).length;
   const completion = allSets.length > 0 ? Math.round((completedSets / allSets.length) * 100) : 0;
@@ -92,9 +96,11 @@ export default function ActiveWorkoutPanel({ workout, moreWeightReminders, restS
         </div>
       </section>
 
-      <button type="button" onClick={() => setShowDiscard(true)} disabled={saveStatus === 'saving'} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-3 font-bold text-white hover:bg-red-600 disabled:opacity-50">
-        <Trash2 size={18} /> Descartar sesión
-      </button>
+      {!toolbarCollapsed && (
+        <button type="button" onClick={() => setShowDiscard(true)} disabled={saveStatus === 'saving'} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-3 font-bold text-white hover:bg-red-600 disabled:opacity-50">
+          <Trash2 size={18} /> Descartar sesión
+        </button>
+      )}
 
       {showDiscard && (
         <ConfirmationDialog
@@ -110,27 +116,42 @@ export default function ActiveWorkoutPanel({ workout, moreWeightReminders, restS
         />
       )}
 
-      {saveMessage && <p className={`text-sm rounded-xl border p-3 ${saveStatus === 'error' ? 'text-red-300 bg-red-500/10 border-red-500/30' : 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30'}`}>{saveMessage}</p>}
+      {!toolbarCollapsed && saveMessage && <p className={`text-sm rounded-xl border p-3 ${saveStatus === 'error' ? 'text-red-300 bg-red-500/10 border-red-500/30' : 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30'}`}>{saveMessage}</p>}
 
-      <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-4 z-20 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-2xl border border-slate-700 bg-slate-900/95 px-3 py-2 shadow-2xl backdrop-blur">
-        <div className="min-w-0">
-          <p className="text-sm text-slate-300"><strong className="text-emerald-300">{completedSets}/{allSets.length}</strong> series completadas ({completion}%)</p>
-          <div className="mt-1 h-1.5 max-w-64 overflow-hidden rounded-full bg-slate-950"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${completion}%` }} /></div>
+      <div className={`z-20 border border-slate-700 bg-slate-900/95 shadow-2xl backdrop-blur md:bottom-4 ${toolbarCollapsed ? 'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 rounded-full' : 'sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-1 rounded-2xl px-2 py-2 sm:gap-2 sm:px-3'}`}>
+        <div id={toolbarId} className="contents">
+          {!toolbarCollapsed && (
+            <div className="col-start-1 row-start-1 min-w-0">
+              <p className="text-sm text-slate-300"><strong className="text-emerald-300">{completedSets}/{allSets.length}</strong> series completadas ({completion}%)</p>
+              <div className="mt-1 h-1.5 max-w-64 overflow-hidden rounded-full bg-slate-950"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${completion}%` }} /></div>
+            </div>
+          )}
+          <div className={toolbarCollapsed ? 'contents' : showRestRow ? 'col-span-4 row-start-2 flex min-w-0 items-center gap-2 border-t border-slate-800 pt-2' : 'col-start-2 row-start-1'}>
+            {rest && <RestTimer key={rest.endsAt ?? `paused-${rest.setId}`} rest={rest} onChange={changeRest} compact={toolbarCollapsed} />}
+            {!toolbarCollapsed && <RestSettings restSeconds={restSeconds} onRestSecondsChange={onRestSecondsChange} hasTimer={Boolean(rest)} iconOnly={!showRestRow} />}
+          </div>
+          {!toolbarCollapsed && (
+            <>
+              <button type="button" onClick={() => setShowFinish(true)} disabled={completedSets === 0} className="col-start-3 row-start-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-2 py-2 text-sm font-black text-slate-950 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-600 sm:px-3"><CircleStop size={17} /> Finalizar</button>
+              {saveStatus === 'error' && <button type="button" onClick={onSaveProgress} className="col-span-4 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-800 px-3 font-bold text-white"><Save size={17} /> Reintentar guardado</button>}
+            </>
+          )}
         </div>
-        <div className={showRestRow ? 'col-span-3 row-start-2 flex min-w-0 items-center gap-2 border-t border-slate-800 pt-2' : 'col-start-2 row-start-1'}>
-          {rest && <RestTimer key={rest.endsAt ?? `paused-${rest.setId}`} rest={rest} onChange={changeRest} />}
-          <RestSettings restSeconds={restSeconds} onRestSecondsChange={onRestSecondsChange} hasTimer={Boolean(rest)} iconOnly={!showRestRow} />
-        </div>
-        <button type="button" onClick={() => setShowFinish(true)} disabled={completedSets === 0} className="col-start-3 row-start-1 min-h-11 px-3 py-2 rounded-xl text-sm font-black bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-600 text-slate-950 flex items-center justify-center gap-2"><CircleStop size={17} /> Finalizar</button>
-        {saveStatus === 'error' && <button type="button" onClick={onSaveProgress} className="col-span-3 min-h-11 px-3 py-2 rounded-xl text-sm font-bold bg-slate-800 text-white flex items-center justify-center gap-2"><Save size={17} /> Reintentar guardado</button>}
+        <button
+          type="button"
+          aria-expanded={!toolbarCollapsed}
+          aria-controls={toolbarId}
+          aria-label={toolbarToggleLabel}
+          title={toolbarCollapsed && saveStatus === 'error' ? 'Error al guardar. Expande la barra para reintentar.' : toolbarToggleLabel}
+          onClick={onToggleToolbar}
+          className={`col-start-4 row-start-1 grid size-11 place-items-center text-emerald-300 hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${toolbarCollapsed ? 'rounded-full' : 'rounded-lg bg-slate-800'}`}
+        >
+          <ToolbarToggleIcon size={20} aria-hidden="true" className={toolbarCollapsed && saveStatus === 'error' ? 'text-red-300' : undefined} />
+        </button>
       </div>
       {showFinish && <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="finish-title"><section className="bg-slate-900 border border-slate-700 rounded-3xl p-6 w-full max-w-md space-y-4"><h2 id="finish-title" className="text-xl font-black">Resumen de la sesión</h2><p className="text-slate-300">Se guardarán {completedSets} series completadas de {allSets.length}.</p>{allSets.length > completedSets && <p className="text-amber-300 text-sm">Quedan {allSets.length - completedSets} series pendientes. Puedes volver para completarlas o finalizar solo con las marcadas.</p>}<ul className="space-y-2 text-sm max-h-56 overflow-auto">{workout.exercises.map((exercise) => <li key={exercise.id} className="flex justify-between gap-3"><span>{exercise.exercise}</span><span className="whitespace-nowrap">{exercise.sets.filter((set) => set.completed).length}/{exercise.sets.length}</span></li>)}</ul><div className="flex gap-3"><button autoFocus type="button" disabled={saveStatus === 'saving'} onClick={() => setShowFinish(false)} className="flex-1 bg-slate-800 rounded-xl py-3 font-bold">Seguir entrenando</button><button type="button" disabled={saveStatus === 'saving'} onClick={async () => { if (await onFinish()) setShowFinish(false); }} className="flex-1 bg-emerald-500 text-slate-950 rounded-xl py-3 font-bold">Guardar y finalizar</button></div>{saveStatus === 'error' && <p role="alert" className="text-sm text-red-300">{saveMessage}</p>}</section></div>}
     </div>
   );
-}
-
-function formatRestTime(seconds) {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 function RestSettings({ restSeconds, onRestSecondsChange, hasTimer, iconOnly }) {
@@ -161,7 +182,7 @@ function RestSettings({ restSeconds, onRestSecondsChange, hasTimer, iconOnly }) 
   );
 }
 
-function RestTimer({ rest, onChange }) {
+function RestTimer({ rest, onChange, compact }) {
   const { endsAt, remainingMs, setId } = rest;
   const [now, setNow] = useState(Date.now);
   const seconds = Math.ceil(Math.max(0, endsAt ? endsAt - now : remainingMs) / 1000);
@@ -180,6 +201,15 @@ function RestTimer({ rest, onChange }) {
     } else {
       onChange({ setId, remainingMs: Math.max(0, endsAt - Date.now()) });
     }
+  }
+
+  if (compact) {
+    return (
+      <>
+        <span role="status" className="sr-only">{finished ? 'Descanso terminado' : ''}</span>
+        {finished && <span aria-hidden="true" className="pointer-events-none absolute right-0 top-0 size-3 rounded-full border-2 border-slate-900 bg-emerald-400" />}
+      </>
+    );
   }
 
   return (
@@ -262,7 +292,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
   };
 
   return (
-    <article className={`bg-slate-950/70 border border-slate-800 rounded-2xl overflow-hidden ${allSetsCompleted ? '[&>*]:bg-emerald-500/[0.06]' : ''}`}>
+    <article className={`bg-slate-950/70 border border-slate-800 rounded-2xl overflow-hidden ${allSetsCompleted ? '[&>*]:bg-emerald-500/[0.12]' : ''}`}>
       <div className="flex items-center gap-1 px-3 py-2">
         <h3 className="min-w-0 flex-1">
           <button
@@ -270,7 +300,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
             aria-expanded={expanded}
             aria-controls={detailsId}
             onClick={() => setExpanded((open) => !open)}
-            className={`flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left ${allSetsCompleted ? 'hover:bg-emerald-500/10' : 'hover:bg-slate-800'}`}
+            className={`flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left ${allSetsCompleted ? 'hover:bg-emerald-500/15' : 'hover:bg-slate-800'}`}
           >
             <span className="min-w-0 flex-1">
               <span className="block text-xs font-black text-slate-400">EJERCICIO {index + 1}</span>

@@ -7,8 +7,8 @@ const tabs = [
   { id: 'progress', label: 'Progreso', icon: TrendingUp, children: ['general'] },
 ];
 
-export default function TabNav({ activeTab, onTabChange }) {
-  return <nav aria-label="Navegación principal" className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-700 bg-slate-900/95 backdrop-blur md:static md:rounded-2xl md:border md:mb-6 pb-[env(safe-area-inset-bottom)]"><div className="grid grid-cols-4 max-w-3xl mx-auto gap-1 p-2">
+export default function TabNav({ activeTab, hideOnMobile, onTabChange }) {
+  return <nav aria-label="Navegación principal" className={`fixed bottom-0 inset-x-0 z-30 border-t border-slate-700 bg-slate-900/95 backdrop-blur md:static md:rounded-2xl md:border md:mb-6 pb-[env(safe-area-inset-bottom)] ${hideOnMobile ? 'hidden md:block' : ''}`}><div className="grid grid-cols-4 max-w-3xl mx-auto gap-1 p-2">
     {tabs.map(({ id, label, icon, children }) => {
       const Icon = icon;
       const active = activeTab === id || children.includes(activeTab);

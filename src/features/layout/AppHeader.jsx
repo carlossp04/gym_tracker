@@ -1,29 +1,44 @@
-import { Dumbbell, Lock, Settings } from 'lucide-react';
+import { Dumbbell, Lock, PanelTopClose, PanelTopOpen, Settings } from 'lucide-react';
+import { useId, useState } from 'react';
 
-export default function AppHeader({ onReset, onOpenSettings, isSettingsOpen }) {
+export default function AppHeader({ onReset, onToggleSettings, isSettingsOpen }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const controlsId = useId();
+  const toggleLabel = collapsed ? 'Expandir barra superior' : 'Colapsar barra superior';
+  const ToggleIcon = collapsed ? PanelTopOpen : PanelTopClose;
+
   return (
-    <header className="bg-slate-900/80 backdrop-blur-md border-b border-slate-800 p-4 sticky top-0 z-20">
-      <div className="max-w-6xl mx-auto flex justify-between items-center">
-        <div className="flex items-center gap-3">
-          <div className="bg-emerald-500/10 p-2 rounded-lg border border-emerald-500/20">
-            <Dumbbell size={24} className="text-emerald-400" />
+    <header className={`sticky top-0 z-20 px-4 ${collapsed ? 'pointer-events-none py-1' : 'border-b border-slate-800 bg-slate-900/80 py-4 backdrop-blur-md'}`}>
+      <div className="mx-auto flex max-w-6xl items-center justify-end gap-1 sm:gap-2">
+        <div id={controlsId} className={collapsed ? 'hidden' : 'flex min-w-0 flex-1 items-center justify-between'}>
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-2">
+              <Dumbbell size={24} className="text-emerald-400" />
+            </div>
+            <h1 className="hidden text-xl font-bold tracking-tight sm:block">
+              Gym<span className="text-emerald-400">Tracker</span>
+            </h1>
           </div>
-          <h1 className="text-xl font-bold hidden sm:block tracking-tight">
-            Gym<span className="text-emerald-400">Tracker</span>
-          </h1>
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <button type="button" onClick={onToggleSettings} aria-expanded={isSettingsOpen} aria-current={isSettingsOpen ? 'page' : undefined} className="flex min-h-11 items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-slate-800 aria-[current=page]:bg-slate-800 aria-[current=page]:text-emerald-300 sm:px-3">
+              <Settings size={18} /> Ajustes
+            </button>
+            <button type="button" onClick={onReset} className="flex min-h-11 items-center gap-2 rounded-lg bg-[#E65F57] px-2 py-2 text-sm font-bold text-white shadow-lg shadow-red-900/20 transition-all hover:bg-[#d44b43] sm:px-3">
+              <Lock size={18} /> Bloquear
+            </button>
+          </div>
         </div>
-        <div className="relative flex items-center gap-2">
-          <button type="button" onClick={onOpenSettings} aria-current={isSettingsOpen ? 'page' : undefined} className="flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-slate-800 aria-[current=page]:bg-slate-800 aria-[current=page]:text-emerald-300">
-            <Settings size={18} /> Ajustes
-          </button>
-          <button
-            onClick={onReset}
-            className="min-h-11 text-sm font-bold bg-[#E65F57] hover:bg-[#d44b43] text-white px-3 py-2 rounded-lg transition-all shadow-lg shadow-red-900/20 flex items-center gap-2"
-          >
-            <Lock size={18} />
-            Bloquear
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-controls={controlsId}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          onClick={() => setCollapsed((current) => !current)}
+          className={`grid size-11 shrink-0 place-items-center rounded-lg text-slate-200 hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${collapsed ? 'pointer-events-auto border border-slate-700 bg-slate-900/95 shadow-lg' : 'bg-slate-800'}`}
+        >
+          <ToggleIcon size={20} aria-hidden="true" />
+        </button>
       </div>
     </header>
   );
