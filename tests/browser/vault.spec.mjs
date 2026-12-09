@@ -473,6 +473,10 @@ test('a workout checkbox selects the whole dated session on desktop and mobile',
 
   const current = page.getByRole('checkbox', { name: 'Seleccionar entrenamiento Fuerza del 04/10/2026 (Ana)' });
   const other = page.getByRole('checkbox', { name: 'Seleccionar entrenamiento Fuerza del 03/10/2026 (Ana)' });
+  const sessionTable = page.locator('table');
+  const sessionCards = page.locator('h3').filter({ hasText: /^Fuerza$/ });
+  await expect(sessionTable).toHaveCount(1);
+  await expect(sessionCards).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Seleccionar Remo', exact: true }).check();
   await expect(current).toHaveJSProperty('indeterminate', true);
   const search = page.getByRole('searchbox', { name: 'Buscar registros' });
@@ -488,11 +492,65 @@ test('a workout checkbox selects the whole dated session on desktop and mobile',
   await expect(page.getByText('2 seleccionados · 1 fuera de los filtros')).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 840 });
+  await expect(sessionTable).toHaveCount(0);
+  await expect(sessionCards).toHaveCount(2);
   await expect(current).toBeChecked();
   await current.uncheck();
   await search.clear();
   await expect(page.getByRole('checkbox', { name: 'Seleccionar Remo', exact: true })).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Editar selección' })).toBeHidden();
+
+  await page.setViewportSize({ width: 768, height: 840 });
+  await expect(sessionTable).toHaveCount(1);
+  await expect(sessionCards).toHaveCount(0);
+});
+
+test('history loads workouts in batches while filtering and selecting the full list', async ({ page }) => {
+  const trainingText = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(Date.UTC(2026, 9, index + 1)).toISOString().slice(0, 10);
+    const [year, month, day] = date.split('-');
+    const exercise = index === 0 ? 'Remo' : 'Sentadilla';
+    return `[${day}/${month}/${year.slice(-2)}, 12:00] Ana: ### Fuerza ###\n${exercise}\n2 x 8 x 60`;
+  }).join('\n');
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey('fixture-password', salt);
+  const record = await encryptRecord(key, salt, { trainingText }, 1);
+  await page.goto('/');
+  await page.evaluate(([name, value]) => localStorage.setItem(name, value), [storageKey, JSON.stringify(record)]);
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await page.getByRole('button', { name: 'Historial' }).click();
+
+  const workouts = page.getByRole('checkbox', { name: /^Seleccionar entrenamiento Fuerza/ });
+  const loadMore = page.getByRole('button', { name: 'Cargar más' });
+  const search = page.getByRole('searchbox', { name: 'Buscar registros' });
+  await expect(page.getByText('42 sesiones · 84 series')).toBeVisible();
+  await expect(workouts).toHaveCount(20);
+  await expect(workouts.first()).toHaveAccessibleName('Seleccionar entrenamiento Fuerza del 11/11/2026 (Ana)');
+  const oldestExercise = page.getByRole('cell', { name: 'Remo', exact: true });
+  await expect(oldestExercise).toHaveCount(0);
+
+  const selectAll = page.getByRole('checkbox', { name: 'Seleccionar todos los resultados filtrados' });
+  await selectAll.check();
+  await expect(page.getByText('42 seleccionados')).toBeVisible();
+  await loadMore.click();
+  await expect(workouts).toHaveCount(40);
+  await expect(workouts.last()).toBeChecked();
+  await selectAll.uncheck();
+
+  await search.fill('Remo');
+  await expect(page.getByText('1 sesión · 2 series')).toBeVisible();
+  await expect(oldestExercise).toBeVisible();
+  await expect(loadMore).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 840 });
+  await search.clear();
+  await expect(workouts).toHaveCount(20);
+  await loadMore.click();
+  await expect(workouts).toHaveCount(40);
+  await loadMore.click();
+  await expect(workouts).toHaveCount(42);
+  await expect(loadMore).toHaveCount(0);
 });
 
 test('restore verifies the backup on the existing password screen before committing', async ({ page }) => {

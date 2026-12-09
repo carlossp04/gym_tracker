@@ -1,10 +1,22 @@
 import { parseTrainingDate, parseDateInput, formatDateInput, formatDisplayDate, isValidTrainingDate } from '../../lib/trainingDates.js';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, useSyncExternalStore } from 'react';
 import { CalendarDays, ChevronDown, FilterX, ListX, Pencil, Search, SquarePen, Trash2, X } from 'lucide-react';
 import { normalizeSearchText } from '../../lib/textSearch';
 import useDraftField from '../../lib/useDraftField';
 
 const ALL_OPTIONS = 'Todos';
+const WORKOUTS_PER_PAGE = 20;
+const DESKTOP_MEDIA_QUERY = '(min-width: 768px)'; // Tailwind md
+
+function subscribeToDesktopViewport(onChange) {
+  const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
+  mediaQuery.addEventListener('change', onChange);
+  return () => mediaQuery.removeEventListener('change', onChange);
+}
+
+function getIsDesktopViewport() {
+  return window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
+}
 
 export default function TrainingRecordsTab({
   canEdit = false,
@@ -22,6 +34,8 @@ export default function TrainingRecordsTab({
   const filters = focusedWorkout ? focusedFilters : savedFilters;
   const setFilters = focusedWorkout ? setFocusedFilters : setSavedFilters;
   const [selectedEntryIds, setSelectedEntryIds] = useState([]);
+  const [workoutLimit, setWorkoutLimit] = useState(WORKOUTS_PER_PAGE);
+  const isDesktop = useSyncExternalStore(subscribeToDesktopViewport, getIsDesktopViewport);
 
   const [showFilters, setShowFilters] = useState(false);
   const activeFilterCount = [filters.user, filters.exercise, filters.fromDate, filters.toDate].filter((value) => value && value !== ALL_OPTIONS).length;
@@ -59,6 +73,10 @@ export default function TrainingRecordsTab({
     [trainingEntries],
   );
   const groupedEntries = useMemo(() => groupEntriesByWorkout(filteredEntries), [filteredEntries]);
+  const focusedGroupIndex = focusedWorkout?.workoutKey
+    ? groupedEntries.findIndex((group) => group.key === focusedWorkout.workoutKey)
+    : -1;
+  const displayedGroups = groupedEntries.slice(0, Math.max(workoutLimit, focusedGroupIndex + 1));
   const sessionCount = groupedEntries.reduce((sum, group) => sum + new Set(group.entries.map((entry) => entry.workoutId)).size, 0);
   const setCount = filteredEntries.reduce((sum, entry) => sum + entry.sets, 0);
   const filteredEntryIds = useMemo(() => new Set(filteredEntries.map((entry) => entry.id)), [filteredEntries]);
@@ -67,16 +85,18 @@ export default function TrainingRecordsTab({
     () => (canEdit ? trainingEntries.filter((entry) => selectedEntryIdSet.has(entry.id)) : []),
     [canEdit, trainingEntries, selectedEntryIdSet],
   );
-  const visibleSelectedCount = selectedEntries.filter((entry) => filteredEntryIds.has(entry.id)).length;
-  const hiddenSelectedCount = selectedEntries.length - visibleSelectedCount;
+  const filteredSelectedCount = selectedEntries.filter((entry) => filteredEntryIds.has(entry.id)).length;
+  const hiddenSelectedCount = selectedEntries.length - filteredSelectedCount;
   const hasActiveFilters = Object.values(filters).some((value) => value && value !== ALL_OPTIONS);
-  const allVisibleSelected = filteredEntries.length > 0 && visibleSelectedCount === filteredEntries.length;
+  const allFilteredSelected = filteredEntries.length > 0 && filteredSelectedCount === filteredEntries.length;
 
   const updateFilter = (key, value) => {
+    setWorkoutLimit(WORKOUTS_PER_PAGE);
     setFilters((current) => ({ ...current, [key]: value }));
   };
 
   const clearFilters = () => {
+    setWorkoutLimit(WORKOUTS_PER_PAGE);
     setFilters({
       search: '',
       user: ALL_OPTIONS,
@@ -109,8 +129,8 @@ export default function TrainingRecordsTab({
     });
   };
 
-  const toggleAllVisible = () => {
-    setEntriesSelected(filteredEntries, !allVisibleSelected);
+  const toggleAllFiltered = () => {
+    setEntriesSelected(filteredEntries, !allFilteredSelected);
   };
 
   const clearSelection = () => {
@@ -240,104 +260,118 @@ export default function TrainingRecordsTab({
         </div>
 
         <div className="md:max-h-[70dvh] md:overflow-auto">
-          <table className="w-full text-left min-w-[860px] hidden md:table">
-            <thead className="sticky top-0 z-10 bg-slate-950 text-slate-500 uppercase text-xs tracking-wider font-bold shadow-lg shadow-slate-950/30">
-              <tr>
-                {canEdit && (
-                  <th className="p-4 text-center w-12">
-                    <input
-                      type="checkbox"
-                      checked={allVisibleSelected}
-                      onChange={toggleAllVisible}
-                      aria-label="Seleccionar registros visibles"
-                      className="h-4 w-4 accent-emerald-500"
-                    />
-                  </th>
-                )}
-                <th className="p-4">Fecha</th>
-                <th className="p-4">Usuario</th>
-                <th className="p-4">Ejercicio</th>
-                <th className="p-4 text-right">Series</th>
-                <th className="p-4 text-right">Reps</th>
-                <th className="p-4 text-right">Kg</th>
-                <th className="p-4 text-right">1RM</th>
-                {canEdit && <th className="p-4 text-center">Acciones</th>}
-              </tr>
-            </thead>
-            <tbody className="text-sm">
-              {groupedEntries.map((group, groupIndex) => (
-                <WorkoutGroup
-                  onRepeatWorkout={onRepeatWorkout}
-                  onSaveAsRoutine={onSaveAsRoutine}
-                  onViewSummary={onViewSummary}
-                  isSaving={isSaving}
-                  key={group.key}
-                  canEdit={canEdit}
-                  group={group}
-                  workoutEntries={fullWorkoutEntries.get(group.key)}
-                  groupIndex={groupIndex}
-                  isFocused={focusedWorkout?.workoutKey === group.key}
-                  onOpenTrainingEdit={onOpenTrainingEdit}
-                  onDeleteTrainingEntry={onDeleteTrainingEntry}
-                  onDeleteWorkoutExercise={onDeleteWorkoutExercise}
-                  selectedEntryIdSet={selectedEntryIdSet}
-                  onToggleEntrySelection={toggleEntrySelection}
-                  onSetEntriesSelected={setEntriesSelected}
-                />
-              ))}
-              {groupedEntries.length === 0 && (
+          {isDesktop ? (
+            <table className="w-full text-left min-w-[860px]">
+              <thead className="sticky top-0 z-10 bg-slate-950 text-slate-500 uppercase text-xs tracking-wider font-bold shadow-lg shadow-slate-950/30">
                 <tr>
-                  <td colSpan={canEdit ? 9 : 7} className="p-10 text-center text-slate-500">
-                    Sin registros con esos filtros.
-                  </td>
+                  {canEdit && (
+                    <th className="p-4 text-center w-12">
+                      <input
+                        type="checkbox"
+                        checked={allFilteredSelected}
+                        onChange={toggleAllFiltered}
+                        aria-label="Seleccionar todos los resultados filtrados"
+                        className="h-4 w-4 accent-emerald-500"
+                      />
+                    </th>
+                  )}
+                  <th className="p-4">Fecha</th>
+                  <th className="p-4">Usuario</th>
+                  <th className="p-4">Ejercicio</th>
+                  <th className="p-4 text-right">Series</th>
+                  <th className="p-4 text-right">Reps</th>
+                  <th className="p-4 text-right">Kg</th>
+                  <th className="p-4 text-right">1RM</th>
+                  {canEdit && <th className="p-4 text-center">Acciones</th>}
                 </tr>
-              )}
-            </tbody>
-          </table>
-          <div className="md:hidden divide-y divide-slate-800">
-            {groupedEntries.map((group) => (
-              <section key={group.key} className="space-y-3 p-4 first:bg-emerald-500/[0.04]">
-                <div className="flex items-center gap-3">
-                  {canEdit && <WorkoutCheckbox group={group} entries={fullWorkoutEntries.get(group.key)} selectedIds={selectedEntryIdSet} onChange={setEntriesSelected} />}
-                  <div className="min-w-0">
-                    <h3 className="break-words text-lg font-bold text-emerald-300">{group.dayLabel}</h3>
-                    <p className="text-sm text-slate-400">{group.date} · {group.user} · {group.entries.reduce((sum, entry) => sum + entry.sets, 0)} series</p>
-                  </div>
-                </div>
-                <WorkoutActions entries={fullWorkoutEntries.get(group.key)} isSaving={isSaving} onRepeat={onRepeatWorkout} onSaveAsRoutine={onSaveAsRoutine} onViewSummary={onViewSummary} />
-                {[...groupEntriesByExercise(group.entries)].map(([exercise, entries]) => {
-                  const rows = entries.map((entry) => (
-                    <div key={entry.id} className="rounded-xl bg-slate-950 p-3 flex items-center gap-3">
-                      {canEdit && <input type="checkbox" checked={selectedEntryIdSet.has(entry.id)} onChange={() => toggleEntrySelection(entry.id)} aria-label={`Seleccionar ${entry.exercise}`} className="h-5 w-5 accent-emerald-500" />}
-                      <div className="flex-1 min-w-0">
-                        {entries.length === 1 && <p className="font-bold break-words">{entry.exercise}</p>}
-                        <p className="text-sm text-slate-300">{entry.sets} × {entry.reps} · <span className="text-emerald-300">{entry.weight} kg</span></p>
-                      </div>
-                      {canEdit && (
-                        <div className="flex">
-                          <button type="button" aria-label={`Editar ${entry.exercise}`} onClick={() => onOpenTrainingEdit(entry)} className="p-3 text-slate-300"><Pencil size={18} /></button>
-                          <button type="button" aria-label={`Eliminar ${entry.exercise}`} onClick={() => onDeleteTrainingEntry(entry)} className="p-3 text-red-300"><Trash2 size={18} /></button>
-                        </div>
-                      )}
+              </thead>
+              <tbody className="text-sm">
+                {displayedGroups.map((group, groupIndex) => (
+                  <WorkoutGroup
+                    onRepeatWorkout={onRepeatWorkout}
+                    onSaveAsRoutine={onSaveAsRoutine}
+                    onViewSummary={onViewSummary}
+                    isSaving={isSaving}
+                    key={group.key}
+                    canEdit={canEdit}
+                    group={group}
+                    workoutEntries={fullWorkoutEntries.get(group.key)}
+                    groupIndex={groupIndex}
+                    isFocused={focusedWorkout?.workoutKey === group.key}
+                    onOpenTrainingEdit={onOpenTrainingEdit}
+                    onDeleteTrainingEntry={onDeleteTrainingEntry}
+                    onDeleteWorkoutExercise={onDeleteWorkoutExercise}
+                    selectedEntryIdSet={selectedEntryIdSet}
+                    onToggleEntrySelection={toggleEntrySelection}
+                    onSetEntriesSelected={setEntriesSelected}
+                  />
+                ))}
+                {groupedEntries.length === 0 && (
+                  <tr>
+                    <td colSpan={canEdit ? 9 : 7} className="p-10 text-center text-slate-500">
+                      Sin registros con esos filtros.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <div className="divide-y divide-slate-800">
+              {displayedGroups.map((group) => (
+                <section key={group.key} className="space-y-3 p-4 first:bg-emerald-500/[0.04]">
+                  <div className="flex items-center gap-3">
+                    {canEdit && <WorkoutCheckbox group={group} entries={fullWorkoutEntries.get(group.key)} selectedIds={selectedEntryIdSet} onChange={setEntriesSelected} />}
+                    <div className="min-w-0">
+                      <h3 className="break-words text-lg font-bold text-emerald-300">{group.dayLabel}</h3>
+                      <p className="text-sm text-slate-400">{group.date} · {group.user} · {group.entries.reduce((sum, entry) => sum + entry.sets, 0)} series</p>
                     </div>
-                  ));
-                  if (entries.length === 1) return rows[0];
+                  </div>
+                  <WorkoutActions entries={fullWorkoutEntries.get(group.key)} isSaving={isSaving} onRepeat={onRepeatWorkout} onSaveAsRoutine={onSaveAsRoutine} onViewSummary={onViewSummary} />
+                  {[...groupEntriesByExercise(group.entries)].map(([exercise, entries]) => {
+                    const rows = entries.map((entry) => (
+                      <div key={entry.id} className="rounded-xl bg-slate-950 p-3 flex items-center gap-3">
+                        {canEdit && <input type="checkbox" checked={selectedEntryIdSet.has(entry.id)} onChange={() => toggleEntrySelection(entry.id)} aria-label={`Seleccionar ${entry.exercise}`} className="h-5 w-5 accent-emerald-500" />}
+                        <div className="flex-1 min-w-0">
+                          {entries.length === 1 && <p className="font-bold break-words">{entry.exercise}</p>}
+                          <p className="text-sm text-slate-300">{entry.sets} × {entry.reps} · <span className="text-emerald-300">{entry.weight} kg</span></p>
+                        </div>
+                        {canEdit && (
+                          <div className="flex">
+                            <button type="button" aria-label={`Editar ${entry.exercise}`} onClick={() => onOpenTrainingEdit(entry)} className="p-3 text-slate-300"><Pencil size={18} /></button>
+                            <button type="button" aria-label={`Eliminar ${entry.exercise}`} onClick={() => onDeleteTrainingEntry(entry)} className="p-3 text-red-300"><Trash2 size={18} /></button>
+                          </div>
+                        )}
+                      </div>
+                    ));
+                    if (entries.length === 1) return rows[0];
 
-                  return (
-                    <details key={exercise} className="group rounded-xl bg-slate-950">
-                      <summary className="flex cursor-pointer list-none items-center gap-2 p-3">
-                        <ChevronDown size={16} className="shrink-0 text-slate-400 motion-safe:transition-transform group-open:rotate-180" />
-                        <span className="min-w-0 flex-1 break-words font-bold">{exercise}</span>
-                        <span className="max-w-[50%] text-right text-xs text-slate-400">{exerciseSummary(entries)}</span>
-                      </summary>
-                      <div className="divide-y divide-slate-800 border-t border-slate-800">{rows}</div>
-                    </details>
-                  );
-                })}
-              </section>
-            ))}
-            {groupedEntries.length === 0 && <p className="p-6 text-slate-400">Sin registros con esos filtros.</p>}
-          </div>
+                    return (
+                      <details key={exercise} className="group rounded-xl bg-slate-950">
+                        <summary className="flex cursor-pointer list-none items-center gap-2 p-3">
+                          <ChevronDown size={16} className="shrink-0 text-slate-400 motion-safe:transition-transform group-open:rotate-180" />
+                          <span className="min-w-0 flex-1 break-words font-bold">{exercise}</span>
+                          <span className="max-w-[50%] text-right text-xs text-slate-400">{exerciseSummary(entries)}</span>
+                        </summary>
+                        <div className="divide-y divide-slate-800 border-t border-slate-800">{rows}</div>
+                      </details>
+                    );
+                  })}
+                </section>
+              ))}
+              {groupedEntries.length === 0 && <p className="p-6 text-slate-400">Sin registros con esos filtros.</p>}
+            </div>
+          )}
+          {displayedGroups.length < groupedEntries.length && (
+            <div className="border-t border-slate-800 p-4 text-center">
+              <button
+                type="button"
+                onClick={() => setWorkoutLimit(displayedGroups.length + WORKOUTS_PER_PAGE)}
+                className="min-h-11 rounded-xl bg-slate-800 px-4 py-2 text-sm font-bold text-slate-200 hover:bg-slate-700"
+              >
+                Cargar más
+              </button>
+            </div>
+          )}
         </div>
       </section>
     </div>
