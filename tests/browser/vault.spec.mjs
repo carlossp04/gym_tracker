@@ -497,7 +497,19 @@ test('chart details stay below the plot while selecting a different point', asyn
     const progressPlot = await plots.boundingBox();
     expect((await bars.boundingBox()).y).toBeGreaterThanOrEqual(progressPlot.y + progressPlot.height);
 
-    await page.getByRole('button', { name: 'Resumen y comparativas' }).click();
+    const progressViews = page.getByRole('navigation', { name: 'Vistas de progreso' });
+    await page.setViewportSize({ width: 320, height: 640 });
+    const buttons = progressViews.getByRole('button');
+    await expect(buttons.nth(0)).toHaveAccessibleName('Fuerza');
+    await expect(buttons.nth(1)).toHaveAccessibleName('Cardio');
+    await expect(buttons.nth(2)).toHaveAccessibleName('Resumen');
+    const viewButtons = await buttons.evaluateAll((elements) => elements.map((element) => {
+      const { top, width } = element.getBoundingClientRect();
+      return { top, width: Math.round(width) };
+    }));
+    expect(new Set(viewButtons.map(({ top }) => top)).size).toBe(1);
+    expect(new Set(viewButtons.map(({ width }) => width)).size).toBe(1);
+    await progressViews.getByRole('button', { name: 'Resumen', exact: true }).click();
     await expect(bars).toHaveCount(2);
     for (let index = 0; index < 2; index++) {
       await expect(bars.nth(index)).toContainText('kg');

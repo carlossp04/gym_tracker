@@ -67,7 +67,11 @@ import { cardioEntryPrefix, workoutSessionPrefix, normalizeChatText, parseWhatsA
 
 const ALL_USERS_OPTION = 'Todos los usuarios';
 const historyViews = [['records', 'Sesiones'], ['calendar', 'Calendario']];
-const progressViews = [['progress', 'Por ejercicio'], ['cardioProgress', 'Cardio'], ['general', 'Resumen y comparativas']];
+const progressViews = [
+  ['progress', 'Por ejercicio', 'Fuerza'],
+  ['cardioProgress', 'Cardio'],
+  ['general', 'Resumen y comparativas', 'Resumen'],
+];
 
 export default function GymTracker() {
   const [trainingText, setTrainingText] = useState('');
@@ -1192,6 +1196,7 @@ export default function GymTracker() {
 
   const workoutToolbarVisible = activeTab === 'training' && Boolean(activeWorkout);
   const secondaryViews = historyViews.some(([tab]) => tab === activeTab) ? historyViews : progressViews;
+  const isProgressNavigation = secondaryViews === progressViews;
   const savingChanges = saveStatus === 'saving' || session?.isDirty({ activeWorkout, uiDrafts });
 
   return (
@@ -1240,11 +1245,24 @@ export default function GymTracker() {
         )}
 
         {secondaryViews.some(([tab]) => tab === activeTab) && (
-          <div className="flex flex-wrap gap-2">
-            {secondaryViews.map(([tab, label]) => (
-              <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined} onClick={() => setActiveTab(tab)} className={`rounded-xl px-4 py-3 text-sm font-bold ${activeTab === tab ? 'bg-slate-700 text-white' : 'text-slate-400 bg-slate-900'}`}>{label}</button>
+          <nav
+            aria-label={isProgressNavigation ? 'Vistas de progreso' : 'Vistas del historial'}
+            className={isProgressNavigation
+              ? 'grid grid-cols-3 gap-1 rounded-2xl border border-slate-800 bg-slate-900 p-1 md:flex md:flex-wrap md:gap-2 md:border-0 md:bg-transparent md:p-0'
+              : 'flex flex-wrap gap-2'}
+          >
+            {secondaryViews.map(([tab, label, mobileLabel]) => (
+              <button
+                key={tab}
+                type="button"
+                aria-current={activeTab === tab ? 'page' : undefined}
+                onClick={() => setActiveTab(tab)}
+                className={`rounded-xl text-sm font-bold ${isProgressNavigation ? 'min-h-11 px-2 py-2 md:px-4 md:py-3' : 'px-4 py-3'} ${activeTab === tab ? 'bg-slate-700 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
+              >
+                {mobileLabel ? <><span className="md:hidden">{mobileLabel}</span><span className="hidden md:inline">{label}</span></> : label}
+              </button>
             ))}
-          </div>
+          </nav>
         )}
 
         {activeTab === 'records' && recordsOrigin && <button type="button" onClick={() => setActiveTab(recordsOrigin)} className="text-emerald-300 font-bold text-sm">← Volver a {recordsOrigin === 'calendar' ? 'Calendario' : recordsOrigin === 'today' ? 'Hoy' : recordsOrigin === 'training' ? 'tu entrenamiento' : 'Progreso'}</button>}
