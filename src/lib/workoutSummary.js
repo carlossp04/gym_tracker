@@ -1,5 +1,6 @@
 import { formatDateInput, isValidTrainingDate, parseTrainingDate } from './trainingDates.js';
 import { getLastRoutineSessionEntry } from './workoutFlow.js';
+import { isCardio } from './cardio.js';
 
 const volume = (entry) => entry.sets * entry.reps * entry.weight;
 const sumVolume = (entries) => entries.reduce((sum, entry) => sum + volume(entry), 0);
@@ -48,9 +49,11 @@ function bestWeightIncrease(current, previous) {
 }
 
 export function buildWorkoutSummary(workout, completedEntries, history, routines, aliases) {
-  const currentExercises = groupExercises(completedEntries, aliases);
+  const strengthEntries = completedEntries.filter((entry) => !isCardio(entry));
+  const cardio = completedEntries.filter(isCardio);
+  const currentExercises = groupExercises(strengthEntries, aliases);
   // History already contains the canonical exercise names.
-  const previousEntries = getPreviousEntries(workout, history, routines);
+  const previousEntries = strengthEntries.length ? getPreviousEntries(workout, history.filter((entry) => !isCardio(entry)), routines) : [];
   const previousExercises = groupExercises(previousEntries, {});
   const exercises = [];
   for (const [key, current] of currentExercises) {
@@ -78,10 +81,11 @@ export function buildWorkoutSummary(workout, completedEntries, history, routines
   const previousSetsCompared = exercises.reduce((sum, exercise) => sum + exercise.previousSets, 0);
 
   return {
-    completedSets: countSets(completedEntries),
+    completedSets: countSets(strengthEntries),
     plannedSets: workout.plannedSets ?? workout.exercises?.reduce((sum, exercise) => sum + exercise.sets.length, 0),
     exerciseCount: currentExercises.size,
-    totalVolume: sumVolume(completedEntries),
+    totalVolume: sumVolume(strengthEntries),
+    cardio,
     previousDate: previousEntries[0]?.date,
     exercises,
     volumeChange,

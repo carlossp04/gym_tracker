@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ArrowDown, ArrowUp, LayoutTemplate, Pencil, Play, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
 import RoutineImportModal from './RoutineImportModal';
 import useDraftField from '../../lib/useDraftField';
+import CardioForm from '../training/CardioForm';
+import { formatCardioMetrics, isCardio, isValidCardio, readCardioValues } from '../../lib/cardio';
 
 export default function RoutinesTab({ canEdit, routines, exerciseOptions, saveStatus, saveMessage, onSaveRoutines, drafts, onDraftChange, onStartSession, profile, onChooseProfile, confirmDeletion }) {
   const [selectedRoutineId, setSelectedRoutineId] = useDraftField(drafts, onDraftChange, 'routineSelection', () => routines[0]?.id || '');
@@ -185,6 +187,7 @@ function SessionEditor({ routine, session, routines, exerciseOptions, isSaving, 
   const [sets, setSets] = useDraftField(drafts, onDraftChange, `sessionSets:${session.id}`, '3');
   const [reps, setReps] = useDraftField(drafts, onDraftChange, `sessionReps:${session.id}`, '10');
   const [notes, setNotes] = useDraftField(drafts, onDraftChange, `sessionNotes:${session.id}`, '');
+  const [exerciseType, setExerciseType] = useState('strength');
   const [error, setError] = useState('');
 
   const addExercise = (event) => {
@@ -202,15 +205,16 @@ function SessionEditor({ routine, session, routines, exerciseOptions, isSaving, 
   };
 
   const saveSession = async () => {
-    const hasInvalidExercise = exercises.some((item) =>
-      !item.exercise.trim()
+    const hasInvalidExercise = exercises.some((item) => isCardio(item)
+      ? !isValidCardio(item, { planned: true })
+      : !item.exercise.trim()
       || !Number.isInteger(Number(item.targetSets))
       || Number(item.targetSets) <= 0
       || !Number.isInteger(Number(item.targetReps))
       || Number(item.targetReps) <= 0,
     );
     if (!name.trim() || exercises.length === 0 || hasInvalidExercise) {
-      setError('La sesión necesita nombre y ejercicios con series y repeticiones válidas.');
+      setError('Completa el nombre de la sesión y revisa los ejercicios y sus objetivos.');
       return;
     }
     const nextRoutines = updateRoutine(routines, routine.id, (item) => ({
@@ -242,21 +246,37 @@ function SessionEditor({ routine, session, routines, exerciseOptions, isSaving, 
         <button type="button" onClick={onDelete} disabled={isSaving} className={dangerButtonClasses}><Trash2 size={16} /> Eliminar sesión</button>
       </div>
 
-      <form onSubmit={addExercise} className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 grid sm:grid-cols-[1fr_7rem_7rem_auto] gap-3 items-end">
-        <label className="block"><span className={labelClasses}>Ejercicio</span><input list="routine-exercises" value={exercise} onChange={(event) => setExercise(event.target.value)} placeholder="Press banca" className={inputClasses} /><datalist id="routine-exercises">{exerciseOptions.map((option) => <option key={option} value={option} />)}</datalist></label>
+      <label className="block max-w-56">
+        <span className={labelClasses}>Tipo de ejercicio</span>
+        <select value={exerciseType} onChange={(event) => setExerciseType(event.target.value)} className={inputClasses}>
+          <option value="strength">Fuerza</option>
+          <option value="cardio">Cardio</option>
+        </select>
+      </label>
+      <datalist id="routine-exercises">{exerciseOptions.map((option) => <option key={option} value={option} />)}</datalist>
+      {exerciseType === 'cardio' ? <CardioForm planned disabled={isSaving} onSave={(activity) => {
+        setExercises((current) => [...current, { ...activity, id: crypto.randomUUID() }]);
+        setError('');
+      }} /> : <form onSubmit={addExercise} className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 grid sm:grid-cols-[1fr_7rem_7rem_auto] gap-3 items-end">
+        <label className="block"><span className={labelClasses}>Ejercicio</span><input list="routine-exercises" value={exercise} onChange={(event) => setExercise(event.target.value)} placeholder="Press banca" className={inputClasses} /></label>
         <label className="block"><span className={labelClasses}>Series</span><input type="number" min="1" value={sets} onChange={(event) => setSets(event.target.value)} className={inputClasses} /></label>
         <label className="block"><span className={labelClasses}>Reps</span><input type="number" min="1" value={reps} onChange={(event) => setReps(event.target.value)} className={inputClasses} /></label>
         <button className={primaryButtonClasses}><Plus size={17} /> Añadir</button>
         <label className="block sm:col-span-4"><span className={labelClasses}>Notas opcionales</span><input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Por pierna, agarre neutro..." maxLength={250} className={inputClasses} /></label>
-      </form>
+      </form>}
 
       <div className="border border-slate-800 rounded-2xl overflow-hidden">
         {exercises.length === 0 ? <p className="p-6 text-center text-slate-600">Añade el primer ejercicio.</p> : exercises.map((item, index) => (
           <div key={item.id} className="px-4 py-3 border-b last:border-b-0 border-slate-800 grid sm:grid-cols-[2rem_1fr_6rem_6rem_auto] items-center gap-3">
             <span className="hidden sm:block text-slate-600 font-black">{index + 1}.</span>
-            <div className="space-y-1"><input list="routine-exercises" value={item.exercise} onChange={(event) => updateExercise(item.id, { exercise: event.target.value })} aria-label={`Ejercicio ${index + 1}`} className={compactInputClasses} /><input value={item.notes || ''} onChange={(event) => updateExercise(item.id, { notes: event.target.value })} maxLength={250} placeholder="Notas opcionales" aria-label={`Notas de ${item.exercise}`} className={`${compactInputClasses} text-xs text-amber-200`} /></div>
-            <label><span className="sm:hidden text-[10px] text-slate-500">Series</span><input type="number" min="1" step="1" value={item.targetSets} onChange={(event) => updateExercise(item.id, { targetSets: Number(event.target.value) })} aria-label={`Series de ${item.exercise}`} className={compactInputClasses} /></label>
-            <label><span className="sm:hidden text-[10px] text-slate-500">Reps</span><input type="number" min="1" step="1" value={item.targetReps} onChange={(event) => updateExercise(item.id, { targetReps: Number(event.target.value) })} aria-label={`Repeticiones de ${item.exercise}`} className={compactInputClasses} /></label>
+            <div className="space-y-1"><input list={isCardio(item) ? undefined : 'routine-exercises'} value={item.exercise} onChange={(event) => updateExercise(item.id, { exercise: event.target.value })} aria-label={`Ejercicio ${index + 1}`} className={compactInputClasses} /><input value={item.notes || ''} onChange={(event) => updateExercise(item.id, { notes: event.target.value })} maxLength={250} placeholder="Notas opcionales" aria-label={`Notas de ${item.exercise}`} className={`${compactInputClasses} text-xs text-amber-200`} /></div>
+            {isCardio(item) ? <>
+              <label><span className="text-[10px] text-cyan-300">Min objetivo</span><input type="number" min="0.01" step="any" value={item.durationMinutes ?? ''} onChange={(event) => updateExercise(item.id, readCardioValues(event.target.value, item.distanceKm))} aria-label={`Minutos de ${item.exercise}`} className={compactInputClasses} /></label>
+              <label><span className="text-[10px] text-cyan-300">Km objetivo</span><input type="number" min="0.01" step="any" value={item.distanceKm ?? ''} onChange={(event) => updateExercise(item.id, readCardioValues(item.durationMinutes, event.target.value))} aria-label={`Kilómetros de ${item.exercise}`} className={compactInputClasses} /></label>
+            </> : <>
+              <label><span className="sm:hidden text-[10px] text-slate-500">Series</span><input type="number" min="1" step="1" value={item.targetSets} onChange={(event) => updateExercise(item.id, { targetSets: Number(event.target.value) })} aria-label={`Series de ${item.exercise}`} className={compactInputClasses} /></label>
+              <label><span className="sm:hidden text-[10px] text-slate-500">Reps</span><input type="number" min="1" step="1" value={item.targetReps} onChange={(event) => updateExercise(item.id, { targetReps: Number(event.target.value) })} aria-label={`Repeticiones de ${item.exercise}`} className={compactInputClasses} /></label>
+            </>}
             <div className="flex items-center gap-1">
               <button type="button" onClick={() => moveExercise(index, -1)} disabled={index === 0} className={iconButtonClasses}><ArrowUp size={15} /></button>
               <button type="button" onClick={() => moveExercise(index, 1)} disabled={index === exercises.length - 1} className={iconButtonClasses}><ArrowDown size={15} /></button>
@@ -295,7 +315,7 @@ function SessionExerciseList({ exercises }) {
             {item.exercise}
             {item.notes && <p className="text-xs text-amber-300">{item.notes}</p>}
           </div>
-          <span className="shrink-0 font-mono text-slate-400">{item.targetSets} × {item.targetReps}</span>
+          <span className="text-right font-mono text-slate-400">{isCardio(item) ? `Cardio · ${formatCardioMetrics(item) || 'sin objetivo'}` : `${item.targetSets} × ${item.targetReps}`}</span>
         </li>
       ))}
     </ul>

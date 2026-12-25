@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
 import { inputToDisplayDate, parseTrainingDate } from '../../lib/trainingDates.js';
 import { formatWorkoutDuration, formatWorkoutTimeInput, getWorkoutTiming } from '../../lib/workoutTiming';
+import { formatCardioMetrics } from '../../lib/cardio';
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat('es-ES', { style: 'percent', maximumFractionDigits: 1 });
@@ -45,7 +46,7 @@ function summaryNote(summary) {
   return notes.join(' ');
 }
 
-export function HistoryWorkoutSummaryDialog({ workout, onDismiss, onOpenProgress }) {
+export function HistoryWorkoutSummaryDialog({ workout, onDismiss, onOpenProgress, onOpenCardioProgress }) {
   const dialog = useRef(null);
 
   useEffect(() => {
@@ -64,14 +65,15 @@ export function HistoryWorkoutSummaryDialog({ workout, onDismiss, onOpenProgress
       }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-3xl bg-slate-900 text-slate-100 shadow-2xl backdrop:bg-black/80"
     >
-      <WorkoutSummary workout={workout} onBack={onDismiss} onOpenProgress={onOpenProgress} historical />
+      <WorkoutSummary workout={workout} onBack={onDismiss} onOpenProgress={onOpenProgress} onOpenCardioProgress={onOpenCardioProgress} historical />
     </dialog>
   );
 }
 
-export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress, onBack, historical = false }) {
+export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress, onOpenCardioProgress, onBack, historical = false }) {
   const { sessionName, date, summary, startedAt, endedAt } = workout;
-  const { completedSets, plannedSets, exerciseCount, totalVolume, previousDate, exercises, volumeChange } = summary;
+  const { completedSets, plannedSets, exerciseCount, totalVolume, previousDate, exercises, volumeChange, cardio = [] } = summary;
+  const hasStrength = exerciseCount > 0;
   const titleId = useId();
   const comparison = getComparisonStyle(volumeChange);
   const timing = getWorkoutTiming(startedAt, endedAt);
@@ -82,18 +84,18 @@ export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress,
       <header>
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
           <p className="text-slate-200">{historical ? 'Resumen del entrenamiento' : 'Entrenamiento guardado'}</p>
-          <p className={`rounded-lg bg-slate-950/60 px-2 py-1 ${comparison.text}`}>{comparison.label}</p>
+          {hasStrength && <p className={`rounded-lg bg-slate-950/60 px-2 py-1 ${comparison.text}`}>{comparison.label}</p>}
         </div>
         <h2 id={titleId} className="mt-1 break-words text-2xl font-black text-white">{sessionName}</h2>
         <p className="mt-1 text-sm text-slate-400">{inputToDisplayDate(date)}</p>
       </header>
 
-      <dl className="grid grid-cols-3 gap-2">
+      {hasStrength && <dl className="grid grid-cols-3 gap-2">
         <SummaryStat label="Series completadas" value={plannedSets ? `${completedSets}/${plannedSets}` : completedSets} />
         <SummaryStat label={exerciseCount === 1 ? 'Ejercicio' : 'Ejercicios'} value={exerciseCount} />
         <SummaryStat label="Volumen total" value={`${number.format(totalVolume)} kg`} />
-      </dl>
-      {plannedSets > 0 && <p className="text-sm text-slate-300"><strong className="text-white">{percent.format(completedSets / plannedSets)}</strong> del plan completado</p>}
+      </dl>}
+      {hasStrength && plannedSets > 0 && <p className="text-sm text-slate-300"><strong className="text-white">{percent.format(completedSets / plannedSets)}</strong> del plan completado</p>}
       {timing && (
         <dl className="grid grid-cols-3 gap-2">
           <SummaryStat label="Inicio" value={timeFormat.format(new Date(timing.startedAt))} />
@@ -102,7 +104,18 @@ export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress,
         </dl>
       )}
 
-      <div className="space-y-2 rounded-2xl bg-slate-950/70 p-4">
+      {cardio.length > 0 && <div className="space-y-2 rounded-2xl bg-slate-950/70 p-4">
+        <h3 className="font-bold text-cyan-300">Cardio</h3>
+        <ul className="divide-y divide-slate-800">
+          {cardio.map((activity, index) => (
+            <li key={activity.id ?? index} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+              <span className="break-words font-bold text-white">{activity.exercise}</span>
+              <span className="text-slate-300">{formatCardioMetrics(activity, { pace: true })}</span>
+            </li>
+          ))}
+        </ul>
+      </div>}
+      {hasStrength && <div className="space-y-2 rounded-2xl bg-slate-950/70 p-4">
         <h3 className="font-bold text-white">{previousDate ? 'Comparación con la última vez' : 'Primera sesión registrada'}</h3>
         {previousDate && <>
           <p className="text-sm text-slate-400">{previousDateLabel(previousDate, date)}</p>
@@ -126,12 +139,13 @@ export default function WorkoutSummary({ workout, onOpenDetails, onOpenProgress,
             </ul>
           </details>
         )}
-      </div>
+      </div>}
 
       <div className="flex flex-wrap gap-2">
         <button type="button" autoFocus={historical} onClick={onBack} className="min-h-11 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950">{historical ? 'Volver al historial' : 'Volver a Hoy'}</button>
         {onOpenDetails && <button type="button" onClick={onOpenDetails} className="min-h-11 rounded-xl bg-slate-800 px-4 py-2 text-sm font-bold text-white">Ver detalle</button>}
-        <button type="button" onClick={onOpenProgress} className="min-h-11 rounded-xl px-4 py-2 text-sm text-slate-300">Ver progreso</button>
+        {hasStrength && <button type="button" onClick={onOpenProgress} className="min-h-11 rounded-xl px-4 py-2 text-sm text-slate-300">Ver progreso</button>}
+        {cardio.length > 0 && <button type="button" onClick={onOpenCardioProgress} className="min-h-11 rounded-xl px-4 py-2 text-sm text-cyan-200">Ver progreso de cardio</button>}
       </div>
     </section>
   );

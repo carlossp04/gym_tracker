@@ -1,4 +1,5 @@
 import { isValidTrainingDate, parseChartDate } from './trainingDates.js';
+import { isCardio, isPositiveCardioValue } from './cardio.js';
 export function truncateText(text, maxLength = 25) {
   if (!text) return '';
   if (text.length <= maxLength) return text;
@@ -11,7 +12,7 @@ export function applyExerciseAliases(parsedData, aliases) {
   return Object.fromEntries(
     Object.entries(parsedData).map(([user, entries]) => [
       user,
-      entries.map((entry) => ({
+      entries.map((entry) => isCardio(entry) ? entry : ({
         ...entry,
         exercise: aliases[entry.exercise] || entry.exercise,
         oneRepMax: estimateOneRepMax(entry.weight, entry.reps),
@@ -31,20 +32,21 @@ export function applyEntryEdits(parsedData, entryEdits, deletedEntryIds = {}) {
 
       const edit = entryEdits?.[entry.id] || {};
       const user = cleanTextValue(edit.user) || sourceUser;
-      const sets = normalizePositiveNumber(edit.sets, entry.sets);
-      const reps = normalizePositiveNumber(edit.reps, entry.reps);
-      const weight = normalizePositiveNumber(edit.weight, entry.weight);
       const nextEntry = {
         ...entry,
         date: isValidTrainingDate(edit.date) ? edit.date.trim() : entry.date,
         dayLabel: cleanTextValue(edit.dayLabel) || entry.dayLabel,
         exercise: cleanTextValue(edit.exercise) || entry.exercise,
-        sets,
-        reps,
-        weight,
-        volumen: sets * reps * weight,
-        oneRepMax: estimateOneRepMax(weight, reps),
       };
+      if (isCardio(entry)) {
+        if (isPositiveCardioValue(edit.durationMinutes)) nextEntry.durationMinutes = edit.durationMinutes;
+        if (edit.distanceKm === null || isPositiveCardioValue(edit.distanceKm)) nextEntry.distanceKm = edit.distanceKm;
+      } else {
+        const sets = normalizePositiveNumber(edit.sets, entry.sets);
+        const reps = normalizePositiveNumber(edit.reps, entry.reps);
+        const weight = normalizePositiveNumber(edit.weight, entry.weight);
+        Object.assign(nextEntry, { sets, reps, weight, volumen: sets * reps * weight, oneRepMax: estimateOneRepMax(weight, reps) });
+      }
 
       if (!editedData[user]) editedData[user] = [];
       editedData[user].push(nextEntry);

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatWorkoutDuration, formatWorkoutTimeInput, getWorkoutTiming } from '../../lib/workoutTiming';
+import { formatCardioMetrics } from '../../lib/cardio';
 
 const timeInputClass = 'mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 text-base text-slate-100 [color-scheme:dark]';
 
@@ -11,6 +12,7 @@ export default function FinishWorkoutDialog({ workout, completedSets, totalSets,
   const [start, setStart] = useState(initialStart);
   const [end, setEnd] = useState(initialEnd);
   const timing = getWorkoutTiming(start && start === initialStart ? workout.startedAt : start, end && end === initialEnd ? endedAt : end);
+  const cardio = workout.cardio || [];
 
   useEffect(() => {
     const element = dialog.current;
@@ -35,16 +37,22 @@ export default function FinishWorkoutDialog({ workout, completedSets, totalSets,
     >
       <form className="space-y-4" onSubmit={submit}>
         <h2 id="finish-title" className="text-xl font-black">Resumen de la sesión</h2>
-        <p className="text-slate-300">Se guardarán {completedSets} series completadas de {totalSets}.</p>
+        {totalSets > 0 && <p className="text-slate-300">Se guardarán {completedSets} series completadas de {totalSets}.</p>}
         {totalSets > completedSets && <p className="text-sm text-amber-300">Quedan {totalSets - completedSets} series pendientes. Puedes volver para completarlas o finalizar solo con las marcadas.</p>}
-        <ul className="max-h-28 space-y-2 overflow-auto text-sm">
+        {workout.exercises.length > 0 && <ul className="max-h-28 space-y-2 overflow-auto text-sm">
           {workout.exercises.map((exercise) => (
             <li key={exercise.id} className="flex justify-between gap-3">
               <span>{exercise.exercise}</span>
               <span className="whitespace-nowrap">{exercise.sets.filter((set) => set.completed).length}/{exercise.sets.length}</span>
             </li>
           ))}
-        </ul>
+        </ul>}
+        {cardio.length > 0 && <div className="space-y-2 text-sm">
+          <h3 className="font-bold text-cyan-300">Cardio</h3>
+          <ul className="max-h-24 space-y-2 overflow-auto">
+            {cardio.map((activity) => <li key={activity.id} className="flex justify-between gap-3"><span>{activity.exercise}</span><span>{activity.completed ? formatCardioMetrics(activity) : 'Pendiente · no se guardará'}</span></li>)}
+          </ul>
+        </div>}
         <fieldset disabled={saving} className="grid gap-3 rounded-xl border border-slate-800 p-3">
           <label className="min-w-0 text-sm font-bold text-slate-200">
             Hora de inicio

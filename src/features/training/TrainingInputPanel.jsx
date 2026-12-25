@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { ArrowLeft, CalendarDays, CheckCircle2, ClipboardPaste, Copy, Dumbbell, LayoutTemplate, Play, Plus, Save, Trash2, XCircle } from 'lucide-react';
 import TrainingProfilePicker from './TrainingProfilePicker';
 import useDraftField from '../../lib/useDraftField';
+import CardioForm from './CardioForm';
+import { formatCardioMetrics, isCardio } from '../../lib/cardio';
 
 const MANUAL_MODE = 'manual';
 const PASTE_MODE = 'paste';
@@ -131,7 +133,11 @@ export default function TrainingInputPanel({
               manualError={manualError} isSaving={saveStatus === 'saving'}
               onUserChange={onUserChange} onCreateProfile={onCreateProfile} onDateChange={setDate} onDayLabelChange={setDayLabel}
               onExerciseChange={setExercise} onSetsChange={setSets} onRepsChange={setReps} onWeightChange={setWeight}
-              onAddDraftExercise={addDraftExercise}
+               onAddDraftExercise={addDraftExercise}
+               onAddCardio={(activity) => {
+                 setDraftEntries((current) => [...current, { ...activity, id: crypto.randomUUID() }]);
+                 setManualError('');
+               }}
               onRemoveDraftExercise={(id) => setDraftEntries((current) => current.filter((entry) => entry.id !== id))}
               onClearDraft={() => setDraftEntries([])} onSave={saveManualWorkout}
             />
@@ -192,7 +198,7 @@ function RoutineLauncher({
             {selectedSession.exercises.map((item, index) => (
               <div key={item.id} className="px-4 py-3 flex items-center justify-between gap-4">
                 <span className="font-bold text-slate-200"><span className="text-slate-600 mr-2">{index + 1}.</span>{item.exercise}{item.notes && <span className="block ml-6 text-xs font-normal text-amber-300">{item.notes}</span>}</span>
-                <span className="text-sm font-mono text-emerald-400 whitespace-nowrap">{item.targetSets} × {item.targetReps}</span>
+                <span className="text-right text-sm font-mono text-emerald-400">{isCardio(item) ? `Cardio · ${formatCardioMetrics(item) || 'sin objetivo'}` : `${item.targetSets} × ${item.targetReps}`}</span>
               </div>
             ))}
           </div>
@@ -211,9 +217,10 @@ function ManualWorkoutBuilder(props) {
     user, date, dayLabel, exercise, sets, reps, weight, draftEntries,
     availableUsers, exerciseOptions, manualError, isSaving,
     onUserChange, onCreateProfile, onDateChange, onDayLabelChange, onExerciseChange,
-    onSetsChange, onRepsChange, onWeightChange, onAddDraftExercise,
+    onSetsChange, onRepsChange, onWeightChange, onAddDraftExercise, onAddCardio,
     onRemoveDraftExercise, onClearDraft, onSave,
   } = props;
+  const [exerciseType, setExerciseType] = useState('strength');
 
   return (
     <div className="space-y-5">
@@ -227,22 +234,30 @@ function ManualWorkoutBuilder(props) {
         </Field>
       </div>
 
-      <form onSubmit={onAddDraftExercise} className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-4">
-        <div>
-          <h3 className="font-black text-white">Nuevo ejercicio</h3>
-          <p className="text-xs text-slate-500 mt-1">Añade una línea por cada combinación distinta de series, repeticiones y peso.</p>
-        </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-[minmax(12rem,1fr)_7rem_7rem_8rem_auto] gap-3 items-end">
-          <Field label="Ejercicio">
-            <input list="manual-workout-exercises" value={exercise} onChange={(event) => onExerciseChange(event.target.value)} placeholder="Press banca" className={inputClasses} autoFocus />
-            <datalist id="manual-workout-exercises">{exerciseOptions.map((option) => <option key={option} value={option} />)}</datalist>
-          </Field>
-          <Field label="Series"><input type="number" min="1" step="1" value={sets} onChange={(event) => onSetsChange(event.target.value)} className={inputClasses} /></Field>
-          <Field label="Reps"><input type="number" min="1" step="1" value={reps} onChange={(event) => onRepsChange(event.target.value)} className={inputClasses} /></Field>
-          <Field label="Peso (kg)"><input type="number" min="0.1" step="0.1" value={weight} onChange={(event) => onWeightChange(event.target.value)} placeholder="60" className={inputClasses} /></Field>
-          <button disabled={isSaving} className="h-[46px] px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 text-slate-950 font-black rounded-xl flex items-center justify-center gap-2"><Plus size={17} /> Añadir</button>
-        </div>
-      </form>
+      <Field label="Tipo de ejercicio">
+        <select value={exerciseType} onChange={(event) => setExerciseType(event.target.value)} className={`${inputClasses} max-w-56`}>
+          <option value="strength">Fuerza</option>
+          <option value="cardio">Cardio</option>
+        </select>
+      </Field>
+      {exerciseType === 'cardio' ? <CardioForm onSave={onAddCardio} disabled={isSaving} /> : (
+        <form onSubmit={onAddDraftExercise} className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <div>
+            <h3 className="font-black text-white">Nuevo ejercicio</h3>
+            <p className="text-xs text-slate-500 mt-1">Añade una línea por cada combinación distinta de series, repeticiones y peso.</p>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-[minmax(12rem,1fr)_7rem_7rem_8rem_auto] gap-3 items-end">
+            <Field label="Ejercicio">
+              <input list="manual-workout-exercises" value={exercise} onChange={(event) => onExerciseChange(event.target.value)} placeholder="Press banca" className={inputClasses} autoFocus />
+              <datalist id="manual-workout-exercises">{exerciseOptions.map((option) => <option key={option} value={option} />)}</datalist>
+            </Field>
+            <Field label="Series"><input type="number" min="1" step="1" value={sets} onChange={(event) => onSetsChange(event.target.value)} className={inputClasses} /></Field>
+            <Field label="Reps"><input type="number" min="1" step="1" value={reps} onChange={(event) => onRepsChange(event.target.value)} className={inputClasses} /></Field>
+            <Field label="Peso (kg)"><input type="number" min="0.1" step="0.1" value={weight} onChange={(event) => onWeightChange(event.target.value)} placeholder="60" className={inputClasses} /></Field>
+            <button disabled={isSaving} className="h-[46px] px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 text-slate-950 font-black rounded-xl flex items-center justify-center gap-2"><Plus size={17} /> Añadir</button>
+          </div>
+        </form>
+      )}
 
       <div className="border border-slate-800 rounded-2xl overflow-hidden">
         <div className="bg-slate-950 px-4 py-3 flex items-center justify-between gap-3">
@@ -255,7 +270,12 @@ function ManualWorkoutBuilder(props) {
           <div className="divide-y divide-slate-800">
             {draftEntries.map((entry) => (
               <div key={entry.id} className="px-4 py-3 flex items-center justify-between gap-4 bg-slate-900/40">
-                <div className="min-w-0"><p className="font-bold text-white truncate">{entry.exercise}</p><p className="text-sm text-slate-400"><strong className="text-slate-200">{entry.sets}</strong> series × <strong className="text-slate-200">{entry.reps}</strong> reps × <strong className="text-emerald-400">{entry.weight} kg</strong></p></div>
+                <div className="min-w-0">
+                  <p className="font-bold text-white truncate">{entry.exercise}</p>
+                  {isCardio(entry)
+                    ? <p className="text-sm text-cyan-300">Cardio · {formatCardioMetrics(entry, { pace: true })}</p>
+                    : <p className="text-sm text-slate-400"><strong className="text-slate-200">{entry.sets}</strong> series × <strong className="text-slate-200">{entry.reps}</strong> reps × <strong className="text-emerald-400">{entry.weight} kg</strong></p>}
+                </div>
                 <button type="button" onClick={() => onRemoveDraftExercise(entry.id)} className="p-2 text-slate-500 hover:text-red-300" title="Quitar ejercicio"><Trash2 size={17} /></button>
               </div>
             ))}
@@ -275,7 +295,7 @@ function PasteTrainingForm({ value, isSaving, onChange, onSave, preview }) {
   return (
     <div className="space-y-4">
       <textarea value={value} onChange={(event) => onChange(event.target.value)} placeholder="[16/5, 14:26] Masi: ..." className="w-full min-h-48 bg-slate-950 border border-slate-800 rounded-2xl p-4 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500/50 font-mono" />
-      {value.trim() && <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-2"><p className="font-bold">{preview.entries.length} registros detectados · {preview.duplicates} posibles duplicados · {preview.unrecognized} líneas de series no reconocidas</p>{preview.entries.length === 0 && <p className="text-amber-300 text-sm">Revisa el formato: fecha, usuario, ejercicio y series × repeticiones × peso.</p>}<ul className="text-sm text-slate-300 space-y-1 max-h-52 overflow-auto">{preview.entries.map((entry, index) => <li key={index}>{entry.date} · {entry.user} · {entry.exercise}: {entry.sets} × {entry.reps} × {entry.weight} kg</li>)}</ul></div>}
+      {value.trim() && <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-2"><p className="font-bold">{preview.entries.length} registros detectados · {preview.duplicates} posibles duplicados · {preview.unrecognized} líneas de entrenamiento no reconocidas</p>{preview.entries.length === 0 && <p className="text-amber-300 text-sm">Revisa el formato: fecha, usuario, ejercicio y series × repeticiones × peso. Para registrar cardio puedes usar el formulario.</p>}<ul className="text-sm text-slate-300 space-y-1 max-h-52 overflow-auto">{preview.entries.map((entry, index) => <li key={index}>{entry.date} · {entry.user} · {entry.exercise}: {isCardio(entry) ? `Cardio · ${formatCardioMetrics(entry)}` : `${entry.sets} × ${entry.reps} × ${entry.weight} kg`}</li>)}</ul></div>}
       <div className="flex justify-end"><button type="button" onClick={onSave} disabled={!preview.entries.length || isSaving} className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-600 text-slate-950 px-5 py-3 rounded-xl font-black flex items-center justify-center gap-2"><Copy size={16} /> Importar registros</button></div>
     </div>
   );

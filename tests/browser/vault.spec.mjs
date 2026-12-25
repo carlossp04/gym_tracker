@@ -74,6 +74,55 @@ test('immediate lock retains a set edit and finishing survives reopening', async
   await expect(page.getByLabel(/Peso serie/)).toHaveCount(1);
 });
 
+test('changing an active exercise loads the latest weight for the training profile', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey('fixture-password', salt);
+  const record = await encryptRecord(key, salt, {
+    uiDrafts: { profile: 'Ana' },
+    trainingText: [
+      '[01/10/25, 12:00] Ana: Press Inclinado\n2 x 10 x 35',
+      '[02/10/25, 12:00] Ana: Press Inclinado\n2 x 8 x 40',
+      '[03/10/25, 12:00] Luis: Press Inclinado\n2 x 10 x 75',
+      '[04/10/25, 12:00] Ana: Press Banca\n2 x 10 x 60',
+    ].join('\n'),
+  }, 1);
+  await page.goto('/');
+  await page.evaluate(([name, value]) => localStorage.setItem(name, value), [storageKey, JSON.stringify(record)]);
+  await page.reload();
+  await unlock(page, 'fixture-password');
+  await page.getByRole('button', { name: 'Repetir hoy' }).click();
+
+  const nameInput = page.getByRole('textbox', { name: 'Nombre del ejercicio' });
+  const editName = (name) => page.getByRole('button', { name: `Editar nombre de ${name}`, exact: true });
+  const weight = (number, name) => page.getByLabel(`Peso serie ${number} de ${name}`);
+  const lastWeight = page.getByText('Último peso registrado:', { exact: false });
+  const suggestions = page.getByRole('list', { name: 'Ejercicios registrados' });
+
+  await expect(weight(1, 'Press Banca')).toHaveValue('60');
+  await editName('Press Banca').click();
+  await nameInput.fill('préss');
+  await expect(suggestions.getByRole('button')).toHaveText(['Press Banca', 'Press Inclinado']);
+  await suggestions.getByRole('button', { name: 'Press Inclinado' }).click();
+  await expect(lastWeight).toHaveText('Último peso registrado: 40 kg');
+  await expect(weight(1, 'Press Inclinado')).toHaveValue('40');
+  await expect(weight(2, 'Press Inclinado')).toHaveValue('40');
+  await expect(page.getByLabel('Repeticiones serie 1 de Press Inclinado')).toHaveValue('10');
+
+  await page.getByRole('button', { name: 'Bloquear' }).click();
+  await unlock(page, 'fixture-password');
+  await page.getByRole('button', { name: 'Continuar entrenamiento' }).click();
+  await expect(lastWeight).toHaveText('Último peso registrado: 40 kg');
+
+  await editName('Press Inclinado').click();
+  await nameInput.fill('Press Declinado');
+  await expect(suggestions).toHaveCount(0);
+  await nameInput.press('Enter');
+  await expect(lastWeight).toHaveCount(0);
+  await expect(weight(1, 'Press Declinado')).toHaveValue('');
+  await expect(weight(2, 'Press Declinado')).toHaveValue('');
+});
+
 test('collapsing the workout controls hides mobile navigation and keeps the rest timer running', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 600 });
   await page.clock.install();
@@ -408,6 +457,7 @@ test('the summary compares with the immediately preceding workout on the same da
   await page.reload();
   await unlock(page, 'fixture-password');
   await page.getByRole('button', { name: 'Historial' }).click();
+  await page.getByRole('button', { name: /^15\/01\/2027 ·/ }).click();
   await page.getByRole('button', { name: 'Ver resumen 2', exact: true }).click();
   const summary = page.getByRole('dialog', { name: 'Resumen del entrenamiento' });
   await expect(summary.getByText(/80 kg, frente a 60 kg la última vez/)).toBeVisible();
@@ -474,10 +524,20 @@ test('a workout checkbox selects the whole dated session on desktop and mobile',
   const current = page.getByRole('checkbox', { name: 'Seleccionar entrenamiento Fuerza del 04/10/2026 (Ana)' });
   const other = page.getByRole('checkbox', { name: 'Seleccionar entrenamiento Fuerza del 03/10/2026 (Ana)' });
   const sessionTable = page.locator('table');
-  const sessionCards = page.locator('h3').filter({ hasText: /^Fuerza$/ });
+  const sessionCards = page.getByRole('heading', { name: /^Fuerza/ });
+  const dateToggle = (date) => page.getByRole('button', { name: new RegExp(`${date}.*Fuerza|Fuerza.*${date}`) });
+  const currentToggle = dateToggle('04/10/26');
+  const otherToggle = dateToggle('03/10/26');
+  const rowCheckbox = page.getByRole('checkbox', { name: 'Seleccionar Remo', exact: true });
   await expect(sessionTable).toHaveCount(1);
   await expect(sessionCards).toHaveCount(0);
-  await page.getByRole('checkbox', { name: 'Seleccionar Remo', exact: true }).check();
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(otherToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(rowCheckbox).toHaveCount(0);
+  await currentToggle.press('Enter');
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(otherToggle).toHaveAttribute('aria-expanded', 'false');
+  await rowCheckbox.check();
   await expect(current).toHaveJSProperty('indeterminate', true);
   const search = page.getByRole('searchbox', { name: 'Buscar registros' });
   await search.fill('Sentadilla');
@@ -495,14 +555,28 @@ test('a workout checkbox selects the whole dated session on desktop and mobile',
   await expect(sessionTable).toHaveCount(0);
   await expect(sessionCards).toHaveCount(2);
   await expect(current).toBeChecked();
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'true');
+  await currentToggle.click();
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'false');
   await current.uncheck();
   await search.clear();
-  await expect(page.getByRole('checkbox', { name: 'Seleccionar Remo', exact: true })).not.toBeChecked();
+  await expect(rowCheckbox).toHaveCount(0);
+  await currentToggle.click();
+  await expect(rowCheckbox).toBeVisible();
+  await expect(rowCheckbox).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Editar selección' })).toBeHidden();
 
   await page.setViewportSize({ width: 768, height: 840 });
   await expect(sessionTable).toHaveCount(1);
   await expect(sessionCards).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Hoy', exact: true }).click();
+  await page.getByRole('button', { name: 'Ver detalle', exact: true }).click();
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(rowCheckbox).toBeVisible();
+  await page.getByRole('button', { name: 'Historial', exact: true }).click();
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(otherToggle).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('history loads workouts in batches while filtering and selecting the full list', async ({ page }) => {
@@ -540,6 +614,10 @@ test('history loads workouts in batches while filtering and selecting the full l
 
   await search.fill('Remo');
   await expect(page.getByText('1 sesión · 2 series')).toBeVisible();
+  const oldestToggle = page.getByRole('button', { name: '01/10/26 · Ana · Fuerza', exact: true });
+  await expect(oldestToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(oldestExercise).toHaveCount(0);
+  await oldestToggle.click();
   await expect(oldestExercise).toBeVisible();
   await expect(loadMore).toHaveCount(0);
 

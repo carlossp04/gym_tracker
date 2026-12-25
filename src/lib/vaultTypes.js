@@ -18,7 +18,11 @@
  */
 
 /**
- * @typedef {{id: string, exercise: string, targetSets: number, targetReps: number, notes?: string}} RoutineExercise
+ * @typedef {{type: 'cardio', exercise: string, durationMinutes: number, distanceKm: number|null}} CardioActivity
+ * @typedef {CardioActivity & Omit<TrainingEntry, 'sets'|'reps'|'weight'|'volumen'>} CardioEntry
+ * @typedef {TrainingEntry|CardioEntry} HistoryEntry
+ * @typedef {Omit<CardioActivity, 'durationMinutes'> & {id: string, durationMinutes: number|null, notes?: string}} PlannedCardio
+ * @typedef {{id: string, exercise: string, targetSets: number, targetReps: number, notes?: string}|PlannedCardio} RoutineExercise
  * @typedef {{id: string, name: string, exercises: RoutineExercise[]}} RoutineSession
  * @typedef {{id: string, name: string, sessions: RoutineSession[]}} Routine
  */
@@ -44,13 +48,14 @@
  * @property {string} [routineId]
  * @property {string} [sessionId]
  * @property {Array<{id: string, exercise: string, sets: WorkoutSet[], deletedSet?: {set: WorkoutSet, index: number, expiresAt?: number}|null, templateExerciseId?: string, previousWeight?: number|null, notes?: string, moreWeightNextTime?: boolean, dismissMoreWeightReminder?: boolean|string[]}>} exercises
+ * @property {Array<PlannedCardio & {completed: boolean}>} [cardio]
  */
 
 /**
  * @typedef {object} VaultPayload
  * @property {string} trainingText
  * @property {Record<string, string>} [aliases]
- * @property {Record<string, Partial<TrainingEntry>>} [entryEdits]
+ * @property {Record<string, Partial<HistoryEntry>>} [entryEdits]
  * @property {Record<string, boolean>} [deletedEntryIds]
  * @property {Routine[]} [routines]
  * @property {ActiveWorkout|null} [activeWorkout]

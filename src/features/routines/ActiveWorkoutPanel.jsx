@@ -4,11 +4,13 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import useDismissibleDetails from '../../lib/useDismissibleDetails';
 import ConfirmationDialog from '../../components/ConfirmationDialog';
 import FinishWorkoutDialog from './FinishWorkoutDialog';
+import ActiveCardioSection from './ActiveCardioSection';
 import RestDurationControls from '../settings/RestDurationControls';
 import { formatRestTime } from '../../lib/restTime';
+import { normalizeSearchText } from '../../lib/textSearch';
 import { canCompleteSet, isValidSetReps, moreWeightReminderKey } from '../../lib/workoutFlow';
 
-export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingHeader, toolbarCollapsed, onToggleToolbar, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, saveLabel, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
+export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingHeader, toolbarCollapsed, onToggleToolbar, exerciseOptions, getPreviousWeight, moreWeightReminders, restSeconds, onRestSecondsChange, saveStatus, saveMessage, saveLabel, onWorkoutChange, onSaveProgress, onFinish, onCancel, confirmDeletion }) {
   const [showFinish, setShowFinish] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [showDiscard, setShowDiscard] = useState(false);
@@ -29,6 +31,8 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
   const allSets = workout.exercises.flatMap((exercise) => exercise.sets);
   const completedSets = allSets.filter((set) => set.completed).length;
   const completion = allSets.length > 0 ? Math.round((completedSets / allSets.length) * 100) : 0;
+  const cardio = workout.cardio ?? [];
+  const completedCardio = cardio.filter((activity) => activity.completed).length;
   const rest = workout.restTimer;
   const showRestRow = restSeconds > 0 || Boolean(rest);
   const changeRest = (restTimer) => onWorkoutChange({ ...workout, restTimer });
@@ -98,6 +102,8 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
                 key={exercise.id}
                 exercise={exercise}
                 index={index}
+                exerciseOptions={exerciseOptions}
+                getPreviousWeight={getPreviousWeight}
                 reminderKey={reminderKey}
                 reminderWeight={moreWeightReminders[reminderKey]}
                 onUpdateSet={(setId, patch, completedAt) => updateSet(exercise.id, setId, patch, completedAt)}
@@ -106,8 +112,8 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
               />
             );
           })}
-          {workout.exercises.length === 0 && <p className="p-8 text-center text-slate-500">No quedan ejercicios en esta sesión.</p>}
         </div>
+        <ActiveCardioSection activities={cardio} onChange={(activities) => onWorkoutChange({ ...workout, cardio: activities })} confirmDeletion={confirmDeletion} />
       </section>
 
       {!toolbarCollapsed && (
@@ -119,7 +125,7 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
       {showDiscard && (
         <ConfirmationDialog
           title="¿Descartar esta sesión?"
-          description="Se eliminará la sesión en curso y se perderán todas sus series."
+          description="Se eliminará la sesión en curso y se perderá todo lo registrado en ella."
           cancelLabel="Seguir entrenando"
           confirmLabel={isDiscarding ? 'Descartando…' : 'Descartar sesión'}
           onDismiss={() => setShowDiscard(false)}
@@ -134,8 +140,11 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
         <div id={toolbarId} className="contents">
           {!toolbarCollapsed && (
             <div className="col-start-1 row-start-1 min-w-0">
-              <p className="text-sm text-slate-300"><strong className="text-emerald-300">{completedSets}/{allSets.length}</strong> series completadas ({completion}%)</p>
-              <div className="mt-1 h-1.5 max-w-64 overflow-hidden rounded-full bg-slate-950"><div className="h-full origin-left bg-emerald-500 motion-safe:transition-transform" style={{ transform: `scaleX(${completion / 100})` }} /></div>
+              {allSets.length > 0 && <>
+                <p className="text-sm text-slate-300"><strong className="text-emerald-300">{completedSets}/{allSets.length}</strong> series completadas ({completion}%)</p>
+                <div className="mt-1 h-1.5 max-w-64 overflow-hidden rounded-full bg-slate-950"><div className="h-full origin-left bg-emerald-500 motion-safe:transition-transform" style={{ transform: `scaleX(${completion / 100})` }} /></div>
+              </>}
+              {(cardio.length > 0 || allSets.length === 0) && <p className="text-sm text-slate-300"><strong className="text-cyan-300">{completedCardio}/{cardio.length}</strong> actividades de cardio</p>}
               {saveStatus !== 'error' && <p role="status" className="mt-1 text-xs text-slate-400">{saveLabel}</p>}
             </div>
           )}
@@ -145,7 +154,7 @@ export default function ActiveWorkoutPanel({ workout, resumeRequested, floatingH
           </div>
           {!toolbarCollapsed && (
             <>
-              <button type="button" onClick={() => setShowFinish(true)} disabled={completedSets === 0} className="col-start-3 row-start-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-2 py-2 text-sm font-black text-slate-950 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-600 sm:px-3"><CircleStop size={17} /> Finalizar</button>
+              <button type="button" onClick={() => setShowFinish(true)} disabled={completedSets === 0 && completedCardio === 0} className="col-start-3 row-start-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-2 py-2 text-sm font-black text-slate-950 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-600 sm:px-3"><CircleStop size={17} /> Finalizar</button>
               {saveStatus === 'error' && (
                 <div className="col-span-4 flex items-center justify-between gap-2 border-t border-red-500/25 pt-1">
                   <p role="alert" className="min-w-0 break-words text-xs text-red-300">{saveMessage || 'No se pudo guardar.'}</p>
@@ -277,8 +286,13 @@ function useUndoAvailable(expiresAt) {
   return useSyncExternalStore(subscribe, () => Date.now() < expiresAt);
 }
 
-function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSet, onUpdateExercise, onRemove }) {
+function ExerciseCard({ exercise, index, exerciseOptions, getPreviousWeight, reminderKey, reminderWeight, onUpdateSet, onUpdateExercise, onRemove }) {
   const [draftName, setDraftName] = useState(null);
+  const searchTerm = draftName !== exercise.exercise ? normalizeSearchText(draftName) : '';
+  const suggestions = searchTerm
+    ? exerciseOptions.filter((option) => normalizeSearchText(option).includes(searchTerm))
+    : [];
+  const exerciseHeading = useRef(null);
   const collapseKey = `gym-tracker.collapsed-exercise.${exercise.id}`;
   const [expanded, setExpanded] = useState(() => sessionStorage.getItem(collapseKey) !== '1');
 
@@ -298,18 +312,40 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
   const showReminder = reminderWeight != null && !dismissedReminderKeys.includes(reminderKey);
   const completed = exercise.sets.filter((set) => set.completed).length;
   const allSetsCompleted = completed > 0 && completed === exercise.sets.length;
-  const saveName = (event) => {
-    event.preventDefault();
-    const name = draftName.trim();
+  const closeNameEditor = () => {
+    setDraftName(null);
+    exerciseHeading.current.focus({ preventScroll: true });
+  };
+  const saveName = (name) => {
     if (!name) return;
     if (name !== exercise.exercise) {
-      onUpdateExercise((current) => ({
+      const previousWeight = getPreviousWeight(name);
+      const weight = previousWeight == null ? '' : String(previousWeight);
+      const updatePendingWeight = (set) => set.completed ? set : { ...set, weight };
+      const updated = onUpdateExercise((current) => ({
         ...current,
         exercise: name,
+        previousWeight,
+        notes: '',
+        sets: current.sets.map(updatePendingWeight),
+        deletedSet: current.deletedSet && {
+          ...current.deletedSet,
+          set: updatePendingWeight(current.deletedSet.set),
+        },
+        moreWeightNextTime: false,
         dismissMoreWeightReminder: dismissedReminderKeys,
       }));
+      if (!updated) return;
     }
-    setDraftName(null);
+    closeNameEditor();
+  };
+  const submitName = (event) => {
+    event.preventDefault();
+    const name = draftName.trim();
+    const registeredName = exerciseOptions.includes(name)
+      ? name
+      : exerciseOptions.find((option) => option.localeCompare(name, 'es', { sensitivity: 'accent' }) === 0);
+    saveName(registeredName ?? name);
   };
 
   const applyToPending = (event, field) => {
@@ -367,6 +403,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
       <div className="flex items-center gap-1 px-3 py-2">
         <h3 className="min-w-0 flex-1">
           <button
+            ref={exerciseHeading}
             type="button"
             aria-expanded={expanded}
             aria-controls={detailsId}
@@ -398,12 +435,23 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
 
       <div id={detailsId} hidden={!expanded} className="border-t border-slate-800">
         {draftName !== null && (
-          <form className="grid grid-cols-[minmax(0,1fr)_2.75rem_2.75rem] items-center gap-1 px-4 py-2" onSubmit={saveName} onKeyDown={(event) => {
-            if (event.key === 'Escape') setDraftName(null);
+          <form className="grid grid-cols-[minmax(0,1fr)_2.75rem_2.75rem] items-center gap-1 px-4 py-2" onSubmit={submitName} onKeyDown={(event) => {
+            if (event.key === 'Escape') closeNameEditor();
           }}>
             <input autoFocus type="text" aria-label="Nombre del ejercicio" value={draftName} onChange={(event) => setDraftName(event.target.value)} className={`${setInputClasses} ${neutralInputColors}`} />
             <button type="submit" disabled={!draftName.trim()} aria-label="Guardar nombre" title="Guardar nombre" className="grid size-11 place-items-center rounded-lg bg-slate-800 text-emerald-300 disabled:opacity-40"><Check size={18} /></button>
-            <button type="button" onClick={() => setDraftName(null)} aria-label="Cancelar edición del nombre" title="Cancelar" className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800"><X size={18} /></button>
+            <button type="button" onClick={closeNameEditor} aria-label="Cancelar edición del nombre" title="Cancelar" className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800"><X size={18} /></button>
+            {suggestions.length > 0 && (
+              <ul aria-label="Ejercicios registrados" className="col-span-full max-h-44 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 p-1">
+                {suggestions.map((name) => (
+                  <li key={name}>
+                    <button type="button" onClick={() => saveName(name)} className="min-h-11 w-full break-words rounded-lg px-3 py-2 text-left text-sm text-slate-200 hover:bg-slate-800 focus-visible:bg-slate-800">
+                      {name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </form>
         )}
         {(exercise.notes || exercise.previousWeight != null || showReminder) && (
@@ -448,7 +496,7 @@ function ExerciseCard({ exercise, index, reminderKey, reminderWeight, onUpdateSe
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-bold text-slate-300">
             Ajustar pendientes <ChevronDown size={16} className="motion-safe:transition-transform group-open:rotate-180" />
           </summary>
-          <div className="grid gap-2 px-3 pb-3 sm:grid-cols-2">
+          <div key={exercise.exercise} className="grid gap-2 px-3 pb-3 sm:grid-cols-2">
             <PendingSetsField label="Reps" buttonLabel="Aplicar repeticiones a pendientes" min="1" step="1" inputMode="numeric" defaultValue={exercise.sets.find((set) => isValidSetReps(set.actualReps))?.actualReps ?? ''} onSubmit={(event) => applyToPending(event, 'actualReps')} />
             <PendingSetsField label="Peso kg" inputColors={weightInputColors} buttonLabel="Aplicar peso a pendientes" min="0.1" step="0.1" inputMode="decimal" defaultValue={exercise.sets.find((set) => set.weight)?.weight || ''} onSubmit={(event) => applyToPending(event, 'weight')} />
           </div>

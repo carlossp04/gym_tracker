@@ -1,6 +1,7 @@
 import { isValidTrainingDate } from '../../lib/trainingDates';
 import { Save, XCircle } from 'lucide-react';
 import { estimateOneRepMax } from '../../lib/gymMetrics';
+import { isCardio, isValidCardio, readCardioValues } from '../../lib/cardio';
 
 const inputClasses = 'w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 sm:py-3 text-white focus:ring-2 focus:ring-emerald-500 outline-none';
 
@@ -11,11 +12,18 @@ export default function TrainingEditModal({
   onConfirm,
   mode = 'single',
   selectedCount = 1,
+  cardioCount = 0,
   enabledFields = null,
   onFieldEnabledChange = null,
 }) {
   const oneRepMax = estimateOneRepMax(editForm.weight, editForm.reps);
   const isBulk = mode === 'bulk';
+  const cardio = isCardio(editForm);
+  const showStrengthFields = !cardio && (!isBulk || cardioCount < selectedCount);
+  const invalidCardio = cardio && !isValidCardio({
+    exercise: editForm.exercise,
+    ...readCardioValues(editForm.durationMinutes, editForm.distanceKm),
+  });
 
   const invalidDate = (!isBulk || enabledFields?.date) && !isValidTrainingDate(editForm.date);
 
@@ -30,12 +38,13 @@ export default function TrainingEditModal({
         <div className="flex items-center gap-3 mb-4 sm:mb-5 pr-8 text-emerald-400">
           <Save size={30} />
           <div>
-            <h3 className="text-xl font-bold text-white">Editar entrenamiento</h3>
+            <h3 className="text-xl font-bold text-white">{cardio ? 'Editar actividad de cardio' : 'Editar entrenamiento'}</h3>
             <p className="text-xs text-slate-500">
               {isBulk
                 ? `${selectedCount} registros seleccionados. Solo se actualizan campos marcados.`
                 : 'Corrige datos parseados. El texto original queda intacto.'}
             </p>
+            {isBulk && cardioCount > 0 && showStrengthFields && <p className="text-xs text-cyan-300">Series, repeticiones y peso solo se aplicarán a los registros de fuerza.</p>}
           </div>
         </div>
 
@@ -90,7 +99,7 @@ export default function TrainingEditModal({
             />
           </Field>
           <Field
-            label="Ejercicio"
+            label={cardio ? 'Actividad' : 'Ejercicio'}
             field="exercise"
             isBulk={isBulk}
             enabledFields={enabledFields}
@@ -104,6 +113,15 @@ export default function TrainingEditModal({
               disabled={isBulk && !enabledFields?.exercise}
             />
           </Field>
+          {cardio && <>
+            <Field label="Duración (min)">
+              <input type="number" inputMode="decimal" min="0.01" step="any" value={editForm.durationMinutes} onChange={(event) => updateField('durationMinutes', event.target.value)} className={inputClasses} />
+            </Field>
+            <Field label="Distancia (km, opcional)">
+              <input type="number" inputMode="decimal" min="0.01" step="any" value={editForm.distanceKm} onChange={(event) => updateField('distanceKm', event.target.value)} className={inputClasses} />
+            </Field>
+          </>}
+          {showStrengthFields && <>
           <Field
             label="Series"
             field="sets"
@@ -159,11 +177,12 @@ export default function TrainingEditModal({
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">1RM estimado</span>
             <span className="text-2xl font-black text-emerald-400">{oneRepMax || '-'} kg</span>
           </div>
+          </>}
         </div>
 
         <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-4 pb-1 bg-slate-900 flex flex-col sm:flex-row gap-3 mt-4 sm:mt-6">
           <button onClick={onCancel} className="flex-1 py-3 rounded-xl font-bold text-slate-400 hover:bg-slate-800 transition-colors">Cancelar</button>
-          <button disabled={invalidDate} onClick={onConfirm} className="flex-1 py-3 rounded-xl font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-900/20 transition-colors">
+          <button disabled={invalidDate || invalidCardio} onClick={onConfirm} className="flex-1 py-3 rounded-xl font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-900/20 transition-colors disabled:opacity-40">
             {isBulk ? 'Guardar cambios masivos' : 'Guardar corrección'}
           </button>
         </div>

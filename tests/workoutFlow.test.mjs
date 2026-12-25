@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canCompleteSet, getLastRoutineSessionEntry, inspectTrainingImport, moreWeightReminderKey, routineFromEntries, updateMoreWeightReminders, workoutFromEntries } from '../src/lib/workoutFlow.js';
-import { parseWhatsAppChat, workoutSessionPrefix } from '../src/lib/whatsappParser.js';
+import { cardioEntryPrefix, parseWhatsAppChat, workoutSessionPrefix } from '../src/lib/whatsappParser.js';
 
 test('a valid existing history does not make an invalid new import valid', () => {
   const existing = { Carlos: [{ date: '04/10/26', exercise: 'Press banca', sets: 3, reps: 10, weight: 60 }] };
@@ -11,6 +11,23 @@ test('a valid existing history does not make an invalid new import valid', () =>
 test('preview detects duplicates across date formats and reports orphan set lines', () => {
   const existing = { Carlos: [{ date: '04/10/26', exercise: 'Press banca', sets: 3, reps: 10, weight: 60 }] };
   const preview = inspectTrainingImport('[04/10/2026, 18:00] Carlos: 2 x 10 x 70\n[04/10/2026, 18:00] Carlos: Press banca\n[04/10/2026, 18:00] Carlos: 3 x 10 x 60', existing);
+  assert.equal(preview.entries.length, 1);
+  assert.equal(preview.duplicates, 1);
+  assert.equal(preview.unrecognized, 1);
+});
+
+test('cardio records preserve strength entry IDs and are detected independently in imports', () => {
+  const prefix = '[04/10/26, 12:00] Carlos:';
+  const strength = `${prefix} Press banca\n${prefix} 3 x 10 x 60`;
+  const cardio = `${prefix} ${cardioEntryPrefix} {"exercise":"Correr","durationMinutes":25,"distanceKm":5}`;
+  const strengthOnly = parseWhatsAppChat(strength).Carlos[0];
+  const [activity, press] = parseWhatsAppChat(`${cardio}\n${strength}`).Carlos;
+  assert.deepEqual(press, strengthOnly);
+  assert.equal(activity.type, 'cardio');
+  assert.equal(activity.durationMinutes, 25);
+  assert.equal(activity.distanceKm, 5);
+  assert.notEqual(activity.id, press.id);
+  const preview = inspectTrainingImport(`${cardio}\n${cardio.replace('"durationMinutes":25', '"durationMinutes":0')}`, { Carlos: [activity] });
   assert.equal(preview.entries.length, 1);
   assert.equal(preview.duplicates, 1);
   assert.equal(preview.unrecognized, 1);

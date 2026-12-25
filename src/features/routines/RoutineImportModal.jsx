@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, ClipboardCopy, FileJson, FileUp, Sparkles, X } from 'lucide-react';
 import { buildRoutineImportPrompt, materializeImportedRoutine, parseRoutineImportJson } from '../../lib/routineImport';
 import useDraftField from '../../lib/useDraftField';
+import { formatCardioMetrics, isCardio } from '../../lib/cardio';
 
 export default function RoutineImportModal({ existingRoutines, isSaving, onImport, onClose, drafts, onDraftChange }) {
   const [routineName, setRoutineName] = useDraftField(drafts, onDraftChange, 'importRoutineName', 'Mi rutina');
@@ -76,7 +77,7 @@ export default function RoutineImportModal({ existingRoutines, isSaving, onImpor
         <div>
           {step === 1 && <section className="p-5 space-y-4">
             <label className="block"><span className={labelClasses}>Nombre que tendrá la rutina</span><input value={routineName} onChange={(event) => setRoutineName(event.target.value)} maxLength={100} className={inputClasses} /></label>
-            <label className="block"><span className={labelClasses}>Texto original de la rutina</span><textarea value={sourceText} onChange={(event) => setSourceText(event.target.value)} placeholder="Pega aquí DÍA 1, ejercicios, series y repeticiones..." className={`${textareaClasses} min-h-64`} /></label>
+            <label className="block"><span className={labelClasses}>Texto original de la rutina</span><textarea value={sourceText} onChange={(event) => setSourceText(event.target.value)} placeholder="Ej.: DÍA 1 · Press banca 3×10 · Bicicleta 25 min" className={`${textareaClasses} min-h-64`} /></label>
             <button type="button" onClick={() => setStep(2)} disabled={!routineName.trim() || !sourceText.trim()} className={primaryButtonClasses}>Continuar →</button>
           </section>}
           {step === 2 && <section className="p-5 space-y-4">
@@ -88,7 +89,7 @@ export default function RoutineImportModal({ existingRoutines, isSaving, onImpor
 
           {step === 3 && <section className="p-5 space-y-4">
             <p className="text-sm text-slate-500">Pega exactamente el JSON devuelto por ChatGPT, Gemini u otra IA. También puedes cargar un archivo.</p>
-            <textarea value={jsonText} onChange={(event) => { setJsonText(event.target.value); setValidatedRoutine(null); setError(''); }} placeholder={'{"schema":"gym_tracker_routine_v1",...}'} className={`${textareaClasses} min-h-72 font-mono text-xs`} />
+            <textarea aria-label="JSON de la rutina" value={jsonText} onChange={(event) => { setJsonText(event.target.value); setValidatedRoutine(null); setError(''); }} placeholder={'{"schema":"gym_tracker_routine_v1",...}'} className={`${textareaClasses} min-h-72 font-mono text-xs`} />
             <div className="flex flex-col sm:flex-row gap-2">
               <label className={secondaryButtonClasses}><FileUp size={17} /> Cargar archivo<input type="file" accept=".json,.txt,application/json" onChange={readJsonFile} className="hidden" /></label>
               <button type="button" onClick={() => { if (validateJson()) setStep(4); }} disabled={!jsonText.trim()} className={primaryButtonClasses}><FileJson size={17} /> Revisar respuesta →</button>
@@ -111,7 +112,23 @@ function RoutinePreview({ routine }) {
       <p className="text-xs font-black uppercase tracking-wider text-emerald-400">JSON válido</p>
       <h4 className="font-black text-white mt-1">{routine.name}</h4>
       <p className="text-sm text-slate-400 mt-1">{routine.sessions.length} sesiones · {exerciseCount} ejercicios</p>
-      <div className="mt-3 space-y-3">{routine.sessions.map((session) => <div key={session.name} className="bg-slate-950 rounded-xl p-3"><h5 className="font-bold">{session.name}</h5><ul className="text-sm text-slate-300 mt-2 space-y-1">{session.exercises.map((exercise, index) => <li key={index}>{exercise.exercise}: {exercise.targetSets} × {exercise.targetReps}{exercise.notes && ` · ${exercise.notes}`}</li>)}</ul></div>)}</div>
+      <p className="mt-2 text-sm text-slate-300">Si el tipo de ejercicio o sus objetivos no son correctos, vuelve atrás y corrige el JSON antes de guardar.</p>
+      <div className="mt-3 space-y-3">
+        {routine.sessions.map((session, sessionIndex) => (
+          <div key={sessionIndex} className="rounded-xl bg-slate-950 p-3">
+            <h5 className="font-bold">{session.name}</h5>
+            <ul className="mt-2 space-y-1 text-sm text-slate-300">
+              {session.exercises.map((exercise, index) => (
+                <li key={index}>
+                  <strong className={isCardio(exercise) ? 'text-cyan-300' : 'text-emerald-300'}>{isCardio(exercise) ? 'Cardio' : 'Fuerza'}</strong>
+                  {' · '}{exercise.exercise}: {isCardio(exercise) ? formatCardioMetrics(exercise) || 'sin objetivo de tiempo o distancia' : `${exercise.targetSets} × ${exercise.targetReps}`}
+                  {exercise.notes && ` · ${exercise.notes}`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

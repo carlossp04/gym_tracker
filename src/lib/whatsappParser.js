@@ -1,4 +1,5 @@
 import { getWorkoutTiming } from './workoutTiming.js';
+import { isValidCardio } from './cardio.js';
 
 const systemPhrases = [
   'mensajes y las llamadas están cifrados',
@@ -25,15 +26,18 @@ const ignoredContentPhrases = [
 
 const manualExercisePrefix = 'GYM_TRACKER_EXERCISE:';
 export const workoutSessionPrefix = 'GYM_TRACKER_SESSION:';
+export const cardioEntryPrefix = 'GYM_TRACKER_CARDIO:';
 
 export function normalizeChatText(text) {
   return text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 }
 
-/** @returns {Record<string, import('./vaultTypes.js').TrainingEntry[]>} */
+/** @returns {Record<string, import('./vaultTypes.js').HistoryEntry[]>} */
 export function parseWhatsAppChat(text) {
   const lines = text.split('\n');
   const users = {};
+  const strengthCounts = new Map();
+  const cardioCounts = new Map();
   let currentDate = null;
   let currentUser = null;
   let currentDayLabel = null;
@@ -55,7 +59,7 @@ export function parseWhatsAppChat(text) {
         ? headerMatch[3].trim().replace(/[\u200E\u200F]/g, '')
         : null;
       const content = line.substring(headerMatch[0].length).trim();
-      const isSystemMessage = systemPhrases.some((phrase) => content.includes(phrase));
+      const isSystemMessage = !content.startsWith(cardioEntryPrefix) && systemPhrases.some((phrase) => content.includes(phrase));
 
       if (rawUser && !isSystemMessage) {
         if (!users[rawUser]) users[rawUser] = [];
@@ -109,6 +113,28 @@ export function parseWhatsAppChat(text) {
       return;
     }
 
+    if (line.startsWith(cardioEntryPrefix)) {
+      lastExerciseName = null;
+      try {
+        const cardio = JSON.parse(line.slice(cardioEntryPrefix.length));
+        if (!cardio || !isValidCardio(cardio)) return;
+        const exercise = cardio.exercise.trim();
+        const index = cardioCounts.get(currentUser) ?? 0;
+        cardioCounts.set(currentUser, index + 1);
+        users[currentUser].push({
+          id: `cardio:${buildEntryId(currentUser, currentDate, exercise, index)}`,
+          date: currentDate,
+          ...sessionLink,
+          dayLabel: currentDayLabel || 'Entrenamiento',
+          type: 'cardio',
+          exercise,
+          durationMinutes: cardio.durationMinutes,
+          distanceKm: cardio.distanceKm ?? null,
+        });
+      } catch { /* Ignore malformed cardio records. */ }
+      return;
+    }
+
     const setMatch = line.match(setRegex);
     if (setMatch) {
       const sets = parseInt(setMatch[1], 10);
@@ -116,7 +142,8 @@ export function parseWhatsAppChat(text) {
       const weight = parseFloat(setMatch[3].replace(',', '.'));
 
       if (!Number.isNaN(weight) && lastExerciseName) {
-        const entryIndex = users[currentUser].length;
+        const entryIndex = strengthCounts.get(currentUser) ?? 0;
+        strengthCounts.set(currentUser, entryIndex + 1);
         const exerciseName = lastExerciseName;
         users[currentUser].push({
           id: buildEntryId(currentUser, currentDate, exerciseName, entryIndex),

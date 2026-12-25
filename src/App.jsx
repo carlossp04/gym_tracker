@@ -9,6 +9,7 @@ import AuthScreen, { LoadingAuthScreen } from './features/auth/AuthScreen';
 import AppHeader from './features/layout/AppHeader';
 import TabNav from './features/layout/TabNav';
 import ProgressTab from './features/progress/ProgressTab';
+import CardioProgressTab from './features/progress/CardioProgressTab';
 import CalendarTab from './features/calendar/CalendarTab';
 import ExercisesTab from './features/exercises/ExercisesTab';
 import AiResumeTab from './features/ai/AiResumeTab';
@@ -22,6 +23,7 @@ import TodayTab from './features/training/TodayTab';
 import WorkoutSummary, { HistoryWorkoutSummaryDialog } from './features/training/WorkoutSummary';
 import { canCompleteSet, inspectTrainingImport, routineFromEntries, todayInputValue, updateMoreWeightReminders, workoutFromEntries } from './lib/workoutFlow';
 import { buildHistoryWorkoutSummary, buildWorkoutSummary } from './lib/workoutSummary';
+import { isCardio, isValidCardio, readCardioValues } from './lib/cardio';
 import ActiveWorkoutPanel from './features/routines/ActiveWorkoutPanel';
 import RoutinesTab from './features/routines/RoutinesTab';
 import SettingsTab from './features/settings/SettingsTab';
@@ -61,9 +63,11 @@ import {
   unlockEncryptedVault,
   unlockEncryptedVaultWithKey,
 } from './lib/secureStorage';
-import { workoutSessionPrefix, normalizeChatText, parseWhatsAppChat, validateParsedData } from './lib/whatsappParser';
+import { cardioEntryPrefix, workoutSessionPrefix, normalizeChatText, parseWhatsAppChat, validateParsedData } from './lib/whatsappParser';
 
 const ALL_USERS_OPTION = 'Todos los usuarios';
+const historyViews = [['records', 'Sesiones'], ['calendar', 'Calendario']];
+const progressViews = [['progress', 'Por ejercicio'], ['cardioProgress', 'Cardio'], ['general', 'Resumen y comparativas']];
 
 export default function GymTracker() {
   const [trainingText, setTrainingText] = useState('');
@@ -101,6 +105,7 @@ export default function GymTracker() {
   const [selectedExercise, setSelectedExercise] = useState('');
   const [progressWeightMode, setProgressWeightMode] = useState('average');
   const [activeTab, setActiveTab] = useState('today');
+  const [cardioProgressFilters, setCardioProgressFilters] = useState({ user: '', activity: '' });
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const settingsReturnTab = useRef('today');
   const resumeWorkoutRequested = useRef(false);
@@ -137,8 +142,14 @@ export default function GymTracker() {
     () => applyEntryEdits(parsedData, entryEdits, deletedEntryIds),
     [parsedData, entryEdits, deletedEntryIds],
   );
-  const processedData = useMemo(() => applyExerciseAliases(editedData, aliases), [editedData, aliases]);
-  const availableUsers = useMemo(() => getAvailableUsers(processedData), [processedData]);
+  const allTrainingData = useMemo(() => applyExerciseAliases(editedData, aliases), [editedData, aliases]);
+  const processedData = useMemo(() => allTrainingData && Object.fromEntries(
+    Object.entries(allTrainingData)
+      .map(([user, entries]) => [user, entries.filter((entry) => !isCardio(entry))])
+      .filter(([, entries]) => entries.length > 0),
+  ), [allTrainingData]);
+  const availableUsers = useMemo(() => getAvailableUsers(allTrainingData), [allTrainingData]);
+  const usersWithStrength = useMemo(() => getAvailableUsers(processedData), [processedData]);
   const trainingProfile = uiDrafts.profile ?? (selectedUser === ALL_USERS_OPTION ? '' : selectedUser);
   const trainingProfiles = [...new Set([
     ...availableUsers,
@@ -147,7 +158,7 @@ export default function GymTracker() {
   ].filter((name) => name?.trim()))];
   const progressUserOptions = useMemo(() => [ALL_USERS_OPTION, ...availableUsers], [availableUsers]);
   const allUniqueExercises = useMemo(() => getAllUniqueExercises(processedData), [processedData]);
-  const trainingEntries = useMemo(() => getEditableTrainingEntries(processedData), [processedData]);
+  const trainingEntries = useMemo(() => getEditableTrainingEntries(allTrainingData), [allTrainingData]);
   const uniqueUserExercises = useMemo(() => getUserExercises(processedData, selectedUser), [processedData, selectedUser]);
   const isAllUsersSelected = selectedUser === ALL_USERS_OPTION;
   const progressExerciseOptions = isAllUsersSelected ? allUniqueExercises : uniqueUserExercises;
@@ -219,6 +230,7 @@ export default function GymTracker() {
     setDeletedEntryIds({});
     setRoutines([]);
     setActiveWorkout(null);
+    setCardioProgressFilters({ user: '', activity: '' });
     setCollapsedWorkoutId(null);
     setSelectedForMerge([]);
     setNewTrainingText('');
@@ -525,7 +537,7 @@ export default function GymTracker() {
   const appendTraining = async () => {
     const preview = inspectTrainingImport(newTrainingText, parsedData);
     if (preview.entries.length === 0) { setSaveStatus('error'); setSaveMessage('No se ha detectado ningún registro nuevo. Revisa el formato del bloque.'); return; }
-    if ((preview.duplicates || preview.unrecognized) && !window.confirm(`Se detectan ${preview.duplicates} posibles duplicados y ${preview.unrecognized} líneas de series no reconocidas. ¿Importar los registros detectados?`)) return;
+    if ((preview.duplicates || preview.unrecognized) && !window.confirm(`Se detectan ${preview.duplicates} posibles duplicados y ${preview.unrecognized} líneas de entrenamiento no reconocidas. ¿Importar los registros detectados?`)) return;
     const wasSaved = await appendTrainingBlock(newTrainingText, `${preview.entries.length} registros importados.`, preview.entries.length);
     if (wasSaved) { setNewTrainingText(''); changeDraft('pasteText', ''); }
   };
@@ -587,13 +599,29 @@ export default function GymTracker() {
     }
   };
 
-  const repeatWorkout = async (entries) => {
+  const openActiveWorkout = async (workout) => {
     if (activeWorkout) { setActiveTab('training'); return; }
-    const workout = workoutFromEntries(entries, entries[0].user);
     try {
       await session.save({ activeWorkout: workout });
       setCompletedWorkout(null); setActiveTab('training');
     } catch { /* Global save feedback explains the failure. */ }
+  };
+
+  const repeatWorkout = (entries) => openActiveWorkout(workoutFromEntries(entries, entries[0].user));
+
+  const startCardioWorkout = () => {
+    const user = trainingProfile.trim();
+    if (!user || user.includes(':')) return;
+    return openActiveWorkout({
+      id: crypto.randomUUID(),
+      routineName: 'Sesión libre',
+      sessionName: 'Cardio',
+      user,
+      date: todayInputValue(),
+      startedAt: new Date().toISOString(),
+      exercises: [],
+      cardio: [],
+    });
   };
 
   const saveWorkoutAsRoutine = async (entries) => {
@@ -629,7 +657,12 @@ export default function GymTracker() {
       user: user.trim(),
       date,
       startedAt: new Date().toISOString(),
-      exercises: template.exercises.map((templateExercise) => {
+      cardio: template.exercises.filter(isCardio).map((activity) => ({
+        ...activity,
+        id: crypto.randomUUID(),
+        completed: false,
+      })),
+      exercises: template.exercises.filter((item) => !isCardio(item)).map((templateExercise) => {
         const suggestedWeight = getLatestExerciseWeight(trainingEntries, user.trim(), templateExercise.exercise);
         return {
           id: crypto.randomUUID(),
@@ -691,9 +724,17 @@ export default function GymTracker() {
         })),
     );
 
+    const completedCardio = (activeWorkout.cardio || []).filter((activity) => activity.completed);
+    if (completedCardio.some((activity) => !isValidCardio(activity))) {
+      setSaveStatus('error');
+      setSaveMessage('Corrige la duración o distancia de las actividades de cardio antes de finalizar.');
+      return false;
+    }
+    completedEntries.push(...completedCardio);
+
     if (completedEntries.length === 0) {
       setSaveStatus('error');
-      setSaveMessage('Completa al menos una serie con repeticiones y peso válidos.');
+      setSaveMessage('Completa al menos una serie o registra una actividad de cardio.');
       return false;
     }
 
@@ -713,7 +754,7 @@ export default function GymTracker() {
     const nextMoreWeightReminders = updateMoreWeightReminders(moreWeightReminders, activeWorkout, completedEntries);
     const wasSaved = await appendTrainingBlock(
       block,
-      'Entrenamiento finalizado y series completadas guardadas.',
+      'Entrenamiento finalizado y guardado.',
       completedEntries.length,
       { activeWorkout: null, moreWeightReminders: nextMoreWeightReminders },
     );
@@ -809,7 +850,7 @@ export default function GymTracker() {
     const newAliases = { ...aliases };
     const rawNamesToUpdate = new Set();
 
-    Object.values(editedData).flat().forEach((entry) => {
+    Object.values(editedData).flat().filter((entry) => !isCardio(entry)).forEach((entry) => {
       const currentDisplayName = aliases[entry.exercise] || entry.exercise;
       if (selectedForMerge.includes(currentDisplayName)) rawNamesToUpdate.add(entry.exercise);
     });
@@ -852,7 +893,7 @@ export default function GymTracker() {
     const newAliases = { ...aliases };
     const rawNamesToUpdate = new Set();
 
-    Object.values(editedData).flat().forEach((entry) => {
+    Object.values(editedData).flat().filter((entry) => !isCardio(entry)).forEach((entry) => {
       const currentDisplay = aliases[entry.exercise] || entry.exercise;
       if (currentDisplay === renamingExercise) rawNamesToUpdate.add(entry.exercise);
     });
@@ -881,9 +922,15 @@ export default function GymTracker() {
       date: entry.date,
       dayLabel: entry.dayLabel,
       exercise: entry.exercise,
-      sets: String(entry.sets),
-      reps: String(entry.reps),
-      weight: String(entry.weight),
+      ...(isCardio(entry) ? {
+        type: 'cardio',
+        durationMinutes: String(entry.durationMinutes),
+        distanceKm: String(entry.distanceKm ?? ''),
+      } : {
+        sets: String(entry.sets),
+        reps: String(entry.reps),
+        weight: String(entry.weight),
+      }),
     });
   };
 
@@ -973,6 +1020,16 @@ export default function GymTracker() {
     setActiveTab('records');
   };
 
+  const openCardioProgress = (workout) => {
+    const activities = new Set(workout.summary.cardio.map(({ exercise }) => exercise));
+    setCardioProgressFilters({
+      user: workout.user,
+      activity: activities.size === 1 ? activities.values().next().value : '',
+    });
+    setHistoryWorkoutSummary(null);
+    setActiveTab('cardioProgress');
+  };
+
   const performTrainingEdit = async () => {
     if (!canEdit || !editingEntry || !editForm) return;
 
@@ -980,9 +1037,16 @@ export default function GymTracker() {
     const reps = Number(editForm.reps);
     const weight = Number(editForm.weight);
 
-    if (!editForm.user.trim() || !isValidTrainingDate(editForm.date) || !editForm.exercise.trim() || sets <= 0 || reps <= 0 || weight <= 0) {
+    const cardio = readCardioValues(editForm.durationMinutes, editForm.distanceKm);
+    const cardioEntry = isCardio(editingEntry);
+    const validMetrics = cardioEntry
+      ? isValidCardio({ exercise: editForm.exercise, ...cardio })
+      : [sets, reps, weight].every((value) => Number.isFinite(value) && value > 0);
+    if (!editForm.user.trim() || !isValidTrainingDate(editForm.date) || !editForm.exercise.trim() || !validMetrics) {
       setSaveStatus('error');
-      setSaveMessage('Completa usuario, fecha, ejercicio, series, reps y peso válido.');
+      setSaveMessage(cardioEntry
+        ? 'Completa usuario, fecha, actividad y duración. Si añades distancia, debe ser mayor que cero.'
+        : 'Completa usuario, fecha, ejercicio, series, reps y peso válido.');
       return;
     }
 
@@ -997,9 +1061,7 @@ export default function GymTracker() {
           date: editForm.date.trim(),
           dayLabel: editForm.dayLabel.trim() || 'Entrenamiento',
           exercise: editForm.exercise.trim(),
-          sets,
-          reps,
-          weight,
+          ...(cardioEntry ? cardio : { sets, reps, weight }),
         },
       };
 
@@ -1057,9 +1119,11 @@ export default function GymTracker() {
         if (bulkEditFields.date) nextEdit.date = editForm.date.trim();
         if (bulkEditFields.dayLabel) nextEdit.dayLabel = editForm.dayLabel.trim() || 'Entrenamiento';
         if (bulkEditFields.exercise) nextEdit.exercise = editForm.exercise.trim();
-        if (bulkEditFields.sets) nextEdit.sets = sets;
-        if (bulkEditFields.reps) nextEdit.reps = reps;
-        if (bulkEditFields.weight) nextEdit.weight = weight;
+        if (!isCardio(entry)) {
+          if (bulkEditFields.sets) nextEdit.sets = sets;
+          if (bulkEditFields.reps) nextEdit.reps = reps;
+          if (bulkEditFields.weight) nextEdit.weight = weight;
+        }
 
         nextEntryEdits[entry.id] = nextEdit;
       });
@@ -1127,6 +1191,7 @@ export default function GymTracker() {
   }
 
   const workoutToolbarVisible = activeTab === 'training' && Boolean(activeWorkout);
+  const secondaryViews = historyViews.some(([tab]) => tab === activeTab) ? historyViews : progressViews;
   const savingChanges = saveStatus === 'saving' || session?.isDirty({ activeWorkout, uiDrafts });
 
   return (
@@ -1166,6 +1231,7 @@ export default function GymTracker() {
               setCompletedWorkout(null);
               setActiveTab('training');
             }}
+            onStartCardio={startCardioWorkout}
             onRoutineStart={(routineId, sessionId, user) => startTemplateWorkout({ routineId, sessionId, user, date: todayInputValue() })}
             onCreateRoutine={() => setActiveTab('routines')}
             onRepeat={repeatWorkout}
@@ -1173,7 +1239,13 @@ export default function GymTracker() {
           />
         )}
 
-        {['records', 'calendar', 'progress', 'general'].includes(activeTab) && <div className="flex flex-wrap gap-2">{(activeTab === 'records' || activeTab === 'calendar' ? [['records', 'Sesiones'], ['calendar', 'Calendario']] : [['progress', 'Por ejercicio'], ['general', 'Resumen y comparativas']]).map(([tab, label]) => <button key={tab} type="button" onClick={() => setActiveTab(tab)} className={`rounded-xl px-4 py-3 text-sm font-bold ${activeTab === tab ? 'bg-slate-700 text-white' : 'text-slate-400 bg-slate-900'}`}>{label}</button>)}</div>}
+        {secondaryViews.some(([tab]) => tab === activeTab) && (
+          <div className="flex flex-wrap gap-2">
+            {secondaryViews.map(([tab, label]) => (
+              <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined} onClick={() => setActiveTab(tab)} className={`rounded-xl px-4 py-3 text-sm font-bold ${activeTab === tab ? 'bg-slate-700 text-white' : 'text-slate-400 bg-slate-900'}`}>{label}</button>
+            ))}
+          </div>
+        )}
 
         {activeTab === 'records' && recordsOrigin && <button type="button" onClick={() => setActiveTab(recordsOrigin)} className="text-emerald-300 font-bold text-sm">← Volver a {recordsOrigin === 'calendar' ? 'Calendario' : recordsOrigin === 'today' ? 'Hoy' : recordsOrigin === 'training' ? 'tu entrenamiento' : 'Progreso'}</button>}
 
@@ -1210,6 +1282,8 @@ export default function GymTracker() {
               floatingHeader={floatingWorkoutHeader}
               toolbarCollapsed={workoutToolbarCollapsed}
               onToggleToolbar={() => setCollapsedWorkoutId((id) => id === activeWorkout.id ? null : activeWorkout.id)}
+              exerciseOptions={allUniqueExercises}
+              getPreviousWeight={(exercise) => getLatestExerciseWeight(trainingEntries, activeWorkout.user, exercise)}
               moreWeightReminders={moreWeightReminders}
               restSeconds={uiDrafts.restSeconds ?? 0}
               onRestSecondsChange={(seconds) => changeDraft('restSeconds', seconds)}
@@ -1227,6 +1301,7 @@ export default function GymTracker() {
               workout={completedWorkout}
               onOpenDetails={() => openRecordsWorkout({ user: completedWorkout.user, date: inputToDisplayDate(completedWorkout.date), dayLabel: completedWorkout.sessionName })}
               onOpenProgress={() => { handleUserChange(completedWorkout.user); setActiveTab('progress'); }}
+              onOpenCardioProgress={() => openCardioProgress(completedWorkout)}
               onBack={() => setActiveTab('today')}
             />
           ) : (
@@ -1296,6 +1371,7 @@ export default function GymTracker() {
           <HistoryWorkoutSummaryDialog
             workout={historyWorkoutSummary}
             onDismiss={() => setHistoryWorkoutSummary(null)}
+            onOpenCardioProgress={() => openCardioProgress(historyWorkoutSummary)}
             onOpenProgress={() => {
               handleUserChange(historyWorkoutSummary.user);
               setHistoryWorkoutSummary(null);
@@ -1335,11 +1411,20 @@ export default function GymTracker() {
           />
         )}
 
+        {activeTab === 'cardioProgress' && (
+          <CardioProgressTab
+            entries={trainingEntries}
+            filters={cardioProgressFilters}
+            onFiltersChange={setCardioProgressFilters}
+            onOpenRecordsWorkout={openRecordsWorkout}
+          />
+        )}
+
         {activeTab === 'calendar' && (
           <CalendarTab
             drafts={uiDrafts}
             onDraftChange={changeDraft}
-            processedData={processedData}
+            processedData={allTrainingData}
             availableUsers={availableUsers}
             userColors={userColors}
             onOpenRecordsDay={openRecordsDay}
@@ -1351,7 +1436,7 @@ export default function GymTracker() {
             generalComparisonData={generalComparisonData}
             weeklyVolumeData={weeklyVolumeData}
             generalUserSummaries={generalUserSummaries}
-            availableUsers={availableUsers}
+            availableUsers={usersWithStrength}
             userColors={userColors}
           />
         )}
@@ -1359,7 +1444,7 @@ export default function GymTracker() {
         {activeTab === 'aiResume' && (
           <AiResumeTab
             processedData={processedData}
-            availableUsers={availableUsers}
+            availableUsers={usersWithStrength}
             userColors={userColors}
           />
         )}
@@ -1398,6 +1483,7 @@ export default function GymTracker() {
           <TrainingEditModal
             mode="bulk"
             selectedCount={bulkEditingEntries.length}
+            cardioCount={bulkEditingEntries.filter(isCardio).length}
             editForm={editForm}
             enabledFields={bulkEditFields}
             onFieldEnabledChange={updateBulkEditField}
@@ -1474,6 +1560,11 @@ function buildManualWorkoutText({ user, date, dayLabel, entries, routineId, sess
   }
 
   entries.forEach((entry) => {
+    if (isCardio(entry)) {
+      const { exercise, durationMinutes, distanceKm } = entry;
+      lines.push(`${prefix} ${cardioEntryPrefix} ${JSON.stringify({ exercise, durationMinutes, distanceKm })}`);
+      return;
+    }
     lines.push(`${prefix} GYM_TRACKER_EXERCISE: ${entry.exercise}`);
     lines.push(`${prefix} ${entry.sets} x ${entry.reps} x ${entry.weight}`);
   });
@@ -1486,6 +1577,6 @@ function countParsedEntries(data) {
 }
 
 function getLatestExerciseWeight(trainingEntries, user, exercise) {
-  const latestEntry = trainingEntries.find((entry) => entry.user === user && entry.exercise === exercise);
+  const latestEntry = trainingEntries.find((entry) => !isCardio(entry) && entry.user === user && entry.exercise === exercise);
   return latestEntry?.weight ?? null;
 }

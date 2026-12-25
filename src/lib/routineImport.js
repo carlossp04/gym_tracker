@@ -1,3 +1,5 @@
+import { isValidCardio } from './cardio.js';
+
 export const ROUTINE_IMPORT_SCHEMA = 'gym_tracker_routine_v1';
 
 export function buildRoutineImportPrompt(routineName, sourceText) {
@@ -18,9 +20,17 @@ El objeto debe cumplir exactamente este formato:
         "name": "Nombre de la sesión",
         "exercises": [
           {
-            "exercise": "Nombre exacto del ejercicio",
+            "type": "strength",
+            "exercise": "Press banca",
             "targetSets": 3,
             "targetReps": 10,
+            "notes": ""
+          },
+          {
+            "type": "cardio",
+            "exercise": "Bicicleta",
+            "durationMinutes": 25,
+            "distanceKm": null,
             "notes": ""
           }
         ]
@@ -35,13 +45,13 @@ REGLAS OBLIGATORIAS:
 3. Conserva el orden original de sesiones y ejercicios.
 4. Elimina de los nombres de sesión únicamente decoraciones como emojis, ### y colores; conserva su texto, numeración y letras A/B/C.
 5. Conserva el nombre y capitalización de cada ejercicio, quitando solo espacios sobrantes y emojis decorativos.
-6. targetSets y targetReps deben ser números enteros positivos, nunca texto.
-7. Convierte expresiones como "4s x 10r" en targetSets: 4 y targetReps: 10.
-8. Guarda calificadores como "por pierna", "por lado", "alternas" o indicaciones similares en notes. Si no existen, usa notes: "".
-9. No inventes ejercicios, sesiones, pesos, descansos, series ni repeticiones.
-10. No incluyas IDs, fechas, pesos ni propiedades adicionales.
-11. Si una línea no puede interpretarse con seguridad, no inventes: conserva la información problemática en notes del ejercicio al que pertenezca.
-12. Comprueba antes de responder que el JSON puede procesarse con JSON.parse y que no tiene comas finales.
+6. Usa type: "strength" para ejercicios de fuerza o hipertrofia. Solo estos llevan targetSets y targetReps, números enteros positivos. Convierte "4s x 10r" en targetSets: 4 y targetReps: 10.
+7. Usa type: "cardio" para correr, bicicleta, elíptica, natación, deportes u otras actividades aeróbicas. No incluyas targetSets, targetReps ni peso para cardio.
+8. En cardio, convierte la duración a minutos (durationMinutes) y la distancia a kilómetros (distanceKm). Usa números positivos, con decimales si hace falta, o null si el dato no figura. Por ejemplo, 30 segundos son 0.5 minutos y 800 m son 0.8 km.
+9. Guarda calificadores como "por pierna", "por lado", intervalos o intensidad en notes. Si no existen, usa notes: "".
+10. No inventes ejercicios, sesiones, pesos, descansos, series, repeticiones, duraciones ni distancias.
+11. No incluyas IDs, fechas, pesos ni propiedades adicionales. Si una línea no se puede interpretar con seguridad, conserva la indicación en notes sin inventar valores.
+12. Comprueba que el resultado es JSON válido sin comas finales. Los ejercicios y valores mostrados arriba son solo ejemplos.
 
 TEXTO ORIGINAL DE LA RUTINA:
 --- INICIO ---
@@ -83,12 +93,27 @@ export function parseRoutineImportJson(input) {
 
     const exercises = session.exercises.map((item, exerciseIndex) => {
       if (!isPlainObject(item)) throw new Error(`El ejercicio ${exerciseIndex + 1} de "${name}" no es válido.`);
-      validateExactKeys(item, ['exercise', 'targetSets', 'targetReps', 'notes'], `ejercicio ${exerciseIndex + 1} de "${name}"`);
       const exercise = validateText(item.exercise, `ejercicio ${exerciseIndex + 1} de "${name}"`, 150);
-      const targetSets = validatePositiveInteger(item.targetSets, `series de "${exercise}"`);
-      const targetReps = validatePositiveInteger(item.targetReps, `repeticiones de "${exercise}"`);
       const notes = item.notes == null ? '' : validateOptionalText(item.notes, `notas de "${exercise}"`, 250);
       exerciseCount += 1;
+      if (item.type === 'cardio') {
+        validateExactKeys(item, ['type', 'exercise', 'durationMinutes', 'distanceKm', 'notes'], `actividad "${exercise}"`);
+        const activity = {
+          type: 'cardio',
+          exercise,
+          durationMinutes: item.durationMinutes ?? null,
+          distanceKm: item.distanceKm ?? null,
+          notes,
+        };
+        if (!isValidCardio(activity, { planned: true })) {
+          throw new Error(`La duración y la distancia de "${exercise}" deben ser números positivos o null.`);
+        }
+        return activity;
+      }
+      if (Object.hasOwn(item, 'type') && item.type !== 'strength') throw new Error(`El tipo de "${exercise}" debe ser "strength" o "cardio".`);
+      validateExactKeys(item, ['type', 'exercise', 'targetSets', 'targetReps', 'notes'], `ejercicio ${exerciseIndex + 1} de "${name}"`);
+      const targetSets = validatePositiveInteger(item.targetSets, `series de "${exercise}"`);
+      const targetReps = validatePositiveInteger(item.targetReps, `repeticiones de "${exercise}"`);
       return { exercise, targetSets, targetReps, notes };
     });
 

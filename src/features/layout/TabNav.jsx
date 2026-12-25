@@ -4,7 +4,7 @@ const tabs = [
   { id: 'today', label: 'Hoy', icon: House, children: ['training'] },
   { id: 'routines', label: 'Rutinas', icon: LayoutTemplate, children: [] },
   { id: 'records', label: 'Historial', icon: ClipboardList, children: ['calendar'] },
-  { id: 'progress', label: 'Progreso', icon: TrendingUp, children: ['general'] },
+  { id: 'progress', label: 'Progreso', icon: TrendingUp, children: ['general', 'cardioProgress'] },
 ];
 
 export default function TabNav({ activeTab, hideOnMobile, onTabChange, className = '' }) {
